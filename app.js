@@ -80,6 +80,7 @@ auth.onAuthStateChanged((user) => {
 
 initTheme();
 checkSiteGate();
+handleRedirectResult();
 setInterval(updateClock, 1000);
 updateClock();
 renderAll();
