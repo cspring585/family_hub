@@ -1,15 +1,15 @@
-const CACHE_NAME = 'family-hub-v2';
+const CACHE_NAME = 'family-hub-v3';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/css/styles.css',
-  '/js/firebase.js',
-  '/js/streaks.js',
-  '/js/state.js',
-  '/js/actions.js',
-  '/js/render.js',
-  '/js/app.js'
+  './styles.css',
+  './firebase.js',
+  './streaks.js',
+  './state.js',
+  './actions.js',
+  './render.js',
+  './app.js'
 ];
 
 // Install: cache core shell and activate immediately without waiting
