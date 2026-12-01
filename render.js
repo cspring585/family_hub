@@ -40,7 +40,7 @@ function renderMemberTabs() {
   }
 
   const tabsSig = JSON.stringify(
-    state.members.map(m => [m.id, m.name, m.role, m.color, m.points, selectedMemberId === m.id])
+    state.members.map(m => [m.id, m.name, m.role, m.color, m.points, String(selectedMemberId) === String(m.id)])
   );
   if (tabsSig === lastTabsSignature) return;
   lastTabsSignature = tabsSig;
@@ -48,7 +48,7 @@ function renderMemberTabs() {
   container.innerHTML = state.members.map(m => {
     const unit = currencyMap[m.role] || '';
     const pts = Number(m.points) || 0;
-    const isSelected = selectedMemberId === m.id;
+    const isSelected = String(selectedMemberId) === String(m.id);
     const accent = m.color || '#0d9488';
     return `
       <button type="button"
@@ -64,7 +64,7 @@ function renderMemberTabs() {
 
 function renderMemberTaskItem(t, today) {
   const isDoneToday = t.lastCompleted === today;
-  const isPending = (state.approvals || []).some(a => a.taskId === t.id);
+  const isPending = (state.approvals || []).some(a => String(a.taskId) === String(t.id));
   const { earned, effectiveStreak, activeStreak } = getStreakAndRewardInfo(t);
   const goal = Number(t.goal) || 0;
   const shownStreak = isDoneToday ? (t.streak || 0) : activeStreak;
@@ -109,13 +109,13 @@ function renderSelectedMemberCard() {
   const slot = document.getElementById('selected-member-card-slot');
   if (!slot) return;
 
-  if (!selectedMemberId) {
+  if (selectedMemberId === null || selectedMemberId === undefined) {
     lastCardSignature = 'none';
     slot.innerHTML = '';
     return;
   }
 
-  const member = (state.members || []).find(m => m.id === selectedMemberId);
+  const member = (state.members || []).find(m => String(m.id) === String(selectedMemberId));
   if (!member) {
     selectedMemberId = null;
     lastCardSignature = 'none';
@@ -133,9 +133,9 @@ function renderSelectedMemberCard() {
     today,
     dailyTasks,
     asNeededTasks,
-    approvals: (state.approvals || []).filter(a => a.memberId === member.id)
+    approvals: (state.approvals || []).filter(a => String(a.memberId) === String(member.id))
   });
-  if (cardSig === lastCardSignature) return;
+  if (cardSig === lastCardSignature && slot.innerHTML.trim() !== '') return;
   lastCardSignature = cardSig;
 
   const unit = currencyMap[member.role] || '';
