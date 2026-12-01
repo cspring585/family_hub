@@ -483,7 +483,6 @@
 
     .form-group { display: flex; flex-direction: column; gap: 8px; }
     .form-group label { font-size: 0.78rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
-
     .form-group input, .form-group select {
       padding: 12px 16px;
       border: 1.5px solid var(--input-border);
@@ -493,8 +492,8 @@
       color: var(--text);
       width: 100%;
     }
-
     .form-group input:focus, .form-group select:focus { outline: none; border-color: var(--primary); }
+
     .btn-outline-primary { background: transparent; border: 1.5px solid var(--primary); color: var(--primary); padding: 11px 20px; font-weight: 700; }
     .btn-outline-primary:hover { background: var(--primary); color: white; }
     .btn-outline-danger { background: transparent; border: 1.5px solid var(--danger); color: var(--danger); padding: 9px 16px; font-size: 0.9rem; font-weight: 700; }
@@ -510,17 +509,23 @@
       text-transform: uppercase;
       letter-spacing: 0.03em;
     }
-
     .log-pill.completed { background: rgba(245, 158, 11, 0.16); color: #d97706; }
     .log-pill.approved { background: rgba(16, 185, 129, 0.16); color: #059669; }
     .log-pill.rejected { background: rgba(239, 68, 68, 0.16); color: #dc2626; }
     .log-pill.bonus { background: rgba(13, 148, 136, 0.16); color: var(--primary); }
+    .log-pill.prize { background: rgba(168, 85, 247, 0.16); color: #9333ea; }
     html[data-theme="dark"] .log-pill.completed { color: #fbbf24; }
     html[data-theme="dark"] .log-pill.approved { color: #34d399; }
     html[data-theme="dark"] .log-pill.rejected { color: #f87171; }
+    html[data-theme="dark"] .log-pill.prize { color: #c084fc; }
 
     /* RESPONSIVE TABLES */
-    .table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 16px; }
+    .table-scroll {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      margin-top: 16px;
+    }
     .table-scroll table { margin-top: 0; }
     table { width: 100%; border-collapse: collapse; margin-top: 16px; }
     th, td { text-align: left; padding: 16px 20px; border-bottom: 1px solid var(--border); }
@@ -535,7 +540,17 @@
       background: var(--surface);
       padding: 10px 20px;
     }
-    .group-badge { display: inline-block; background: var(--surface-card); color: var(--text); border: 1px solid var(--border); font-size: 0.78rem; font-weight: 700; padding: 3px 10px; border-radius: var(--radius-sm); margin-left: 12px; }
+    .group-badge {
+      display: inline-block;
+      background: var(--surface-card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: var(--radius-sm);
+      margin-left: 12px;
+    }
 
     /* CALENDAR */
     .calendar-container iframe { width: 100%; height: 660px; border: none; border-radius: var(--radius-md); display: block; }
@@ -586,7 +601,6 @@
       transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
       z-index: 4000;
     }
-
     #toast.show { transform: translateY(0); }
 
     /* MOBILE & TABLET RESPONSIVE ADJUSTMENTS */
@@ -680,6 +694,7 @@
   </nav>
 
   <main id="main-content">
+
     <!-- ACCESS RESTRICTED NOTICE (SHOWN WHEN FIRESTORE DENIES ACCESS) -->
     <div id="access-restricted-notice" class="card hidden" style="text-align:center; padding:44px 24px;">
       <h2 style="font-size:1.45rem; font-weight:800; margin-bottom:10px;">Google Account Not Approved</h2>
@@ -759,7 +774,6 @@
           <button type="button" class="btn-outline-danger" onclick="resetAllTaskChecks()">🧪 RESET DAILY SWEEP</button>
           <button type="button" class="btn-outline-danger" onclick="resetAllTaskGoals()">🎁 RESET STREAK PROGRESS</button>
         </div>
-
         <div class="admin-form-box">
           <div class="form-group"><label>Task Name</label><input type="text" id="t-name"></div>
           <div class="form-group">
@@ -778,7 +792,6 @@
           <div class="form-group" style="grid-column: 1 / -1;"><label>Description</label><input type="text" id="t-desc"></div>
         </div>
         <button type="button" class="btn-outline-primary" style="width:100%; padding:14px;" onclick="addTask()">Save Task</button>
-
         <div class="table-scroll" style="margin-top:24px;">
           <table>
             <thead>
@@ -802,7 +815,6 @@
       <div class="card">
         <h1>Family Members</h1>
         <button type="button" class="btn-outline-danger" onclick="clearAllPoints()" style="margin-bottom:20px;">💰 RESET ALL BALANCES</button>
-
         <h2 class="subhead">Add Bonus Points</h2>
         <div class="admin-form-box">
           <div class="form-group">
@@ -821,7 +833,6 @@
             <button type="button" class="btn-outline-primary" style="height:46px;" onclick="giveBonusPoints()">Apply Points</button>
           </div>
         </div>
-
         <h2 class="subhead">Add New Member</h2>
         <div class="admin-form-box">
           <div class="form-group"><label>Name</label><input type="text" id="m-name"></div>
@@ -829,7 +840,6 @@
           <div class="form-group"><label>Card Color</label><input type="color" id="m-color" value="#0d9488" style="height:46px; width:100%; padding:2px; cursor:pointer; border-radius:3px; border:1.5px solid var(--input-border); background:var(--input-bg);"></div>
           <button type="button" class="btn-outline-primary" onclick="addMember()">Add Member</button>
         </div>
-
         <div class="table-scroll">
           <table>
             <thead>
@@ -841,6 +851,23 @@
               </tr>
             </thead>
             <tbody id="member-list-body"></tbody>
+          </table>
+        </div>
+
+        <h2 class="subhead" style="margin-top: 28px;">Streak Awards</h2>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Member</th>
+                <th>Task &amp; Streak</th>
+                <th>Prize</th>
+                <th>Status</th>
+                <th style="text-align:right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="streak-awards-body"></tbody>
           </table>
         </div>
       </div>
@@ -884,6 +911,7 @@
         <button type="button" class="btn-outline-danger" onclick="nuclearReset()" style="width:100%; margin-top:20px; padding:15px; font-weight:800;">☢️ NUCLEAR SYSTEM RESET</button>
       </div>
     </section>
+
   </main>
 
   <!-- FOOTER -->
@@ -963,7 +991,7 @@
   <script>
     /* -------------------------------------------------------------------------
        SERVICE WORKER REGISTRATION & IMMEDIATE AUTO-UPDATE
-    ------------------------------------------------------------------------- */
+       ------------------------------------------------------------------------- */
     if ('serviceWorker' in navigator) {
       let refreshing = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -972,6 +1000,7 @@
           window.location.reload();
         }
       });
+
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js')
           .then((reg) => {
@@ -983,7 +1012,7 @@
 
     /* -------------------------------------------------------------------------
        THEME (LIGHT / DARK MODE) INITIALIZATION
-    ------------------------------------------------------------------------- */
+       ------------------------------------------------------------------------- */
     function initTheme() {
       const savedTheme = localStorage.getItem('familyHubTheme');
       const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -1011,7 +1040,7 @@
 
     /* -------------------------------------------------------------------------
        FIREBASE & DATA STATE INITIALIZATION (AUTH + ATOMIC UPDATES)
-    ------------------------------------------------------------------------- */
+       ------------------------------------------------------------------------- */
     const firebaseConfig = {
       apiKey: "AIzaSyB2v8EYgBpbQHTSqr_k4fDEjdcJpemqwbE",
       authDomain: "family-calendar-34850.firebaseapp.com",
@@ -1025,7 +1054,6 @@
     if (!firebase.apps.length) {
       firebase.initializeApp(firebaseConfig);
     }
-
     const auth = firebase.auth();
     const googleProvider = new firebase.auth.GoogleAuthProvider();
     const db = firebase.firestore();
@@ -1041,6 +1069,7 @@
       tasks: [],
       approvals: [],
       logs: [],
+      streakAwards: [],
       calendarUrl: "",
       showCalendar: true,
       adminUsername: "admin",
@@ -1063,6 +1092,7 @@
     let lastTabsSignature = '';
     let lastCardSignature = '';
     let lastMembersTableSignature = '';
+    let lastStreakAwardsSignature = '';
     let lastTasksTableSignature = '';
     let lastApprovalsSignature = '';
     let lastLogsSignature = '';
@@ -1147,7 +1177,12 @@
         firestorePermissionDenied = false;
         if (doc.exists) {
           const rawData = doc.data();
-          const hadLegacyKeys = Boolean(rawData.chores || typeof rawData.choresVisible === 'boolean' || !Array.isArray(rawData.logs));
+          const hadLegacyKeys = Boolean(
+            rawData.chores ||
+            typeof rawData.choresVisible === 'boolean' ||
+            !Array.isArray(rawData.logs) ||
+            !Array.isArray(rawData.streakAwards)
+          );
           state = migrateLegacyFields({ ...state, ...rawData });
           localStorage.setItem('familyHubData', JSON.stringify(state));
           if (hadLegacyKeys) {
@@ -1207,10 +1242,12 @@
         migrated.tasks = migrated.chores;
       }
       delete migrated.chores;
+
       if (typeof migrated.choresVisible === 'boolean' && typeof migrated.tasksVisible !== 'boolean') {
         migrated.tasksVisible = migrated.choresVisible;
       }
       delete migrated.choresVisible;
+
       if (Array.isArray(migrated.tasks)) {
         const perGroupCounters = new Map();
         migrated.tasks = migrated.tasks.map(t => {
@@ -1220,15 +1257,12 @@
           perGroupCounters.set(groupKey, nextDefaultOrder);
           const hasExplicitOrder = t && t.sortOrder !== undefined && t.sortOrder !== null && t.sortOrder !== '' && Number.isFinite(Number(t.sortOrder));
           const sortOrder = hasExplicitOrder ? Number(t.sortOrder) : nextDefaultOrder;
-          return {
-            ...t,
-            taskType,
-            sortOrder
-          };
+          return { ...t, taskType, sortOrder };
         });
       } else {
         migrated.tasks = [];
       }
+
       if (Array.isArray(migrated.approvals)) {
         migrated.approvals = migrated.approvals.map(a => ({
           ...a,
@@ -1236,9 +1270,15 @@
           taskName: a.taskName ?? a.choreName
         }));
       }
+
       if (!Array.isArray(migrated.logs)) {
         migrated.logs = [];
       }
+
+      if (!Array.isArray(migrated.streakAwards)) {
+        migrated.streakAwards = [];
+      }
+
       return migrated;
     }
 
@@ -1287,7 +1327,7 @@
 
     /* -------------------------------------------------------------------------
        SITE ENTRY & GOOGLE AUTH GATE
-    ------------------------------------------------------------------------- */
+       ------------------------------------------------------------------------- */
     function checkSiteGate() {
       const gateEl = document.getElementById('site-gate');
       if (!gateEl) return;
@@ -1300,7 +1340,7 @@
 
     /* -------------------------------------------------------------------------
        ADMIN AUTHENTICATION & NAVIGATION
-    ------------------------------------------------------------------------- */
+       ------------------------------------------------------------------------- */
     function handleApprovalFlagClick() {
       if (isUnlocked) {
         document.getElementById('sidebar').classList.add('visible');
@@ -1432,7 +1472,7 @@
 
     /* -------------------------------------------------------------------------
        STREAK & DYNAMIC REWARD HELPERS
-    ------------------------------------------------------------------------- */
+       ------------------------------------------------------------------------- */
     function getYesterdayString() {
       const d = new Date();
       d.setDate(d.getDate() - 1);
@@ -1464,8 +1504,8 @@
     }
 
     /* -------------------------------------------------------------------------
-       MEMBER MANAGEMENT & AD-HOC BONUS POINTS
-    ------------------------------------------------------------------------- */
+       MEMBER MANAGEMENT, AD-HOC BONUS POINTS & STREAK AWARDS
+       ------------------------------------------------------------------------- */
     function addMember() {
       requireAuthUser();
       const name = document.getElementById('m-name').value.trim();
@@ -1483,8 +1523,10 @@
       const memberId = Number(document.getElementById('bonus-member-select').value);
       const pts = Number(document.getElementById('bonus-points-input').value);
       const reason = document.getElementById('bonus-reason-input').value.trim();
+
       if (!memberId) return alert("Select a member.");
       if (!Number.isFinite(pts) || pts === 0) return alert("Enter a non-zero point amount.");
+
       const member = state.members.find(m => m.id === memberId);
       if (!member) return alert("Member not found.");
 
@@ -1510,8 +1552,8 @@
 
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
-
       pendingLocalWrites++;
+
       db.runTransaction(async (tx) => {
         const snap = await tx.get(familyDocRef);
         if (!snap.exists) return;
@@ -1523,9 +1565,7 @@
         const updatedLogs = [logEntry, ...existingLogs].slice(0, 200);
         tx.update(familyDocRef, { members: updatedMembers, logs: updatedLogs });
       }).catch(err => console.error("Bonus points transaction failed:", err))
-        .finally(() => {
-          pendingLocalWrites = Math.max(0, pendingLocalWrites - 1);
-        });
+        .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
 
     function deleteMember(id) {
@@ -1567,8 +1607,8 @@
 
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
-
       pendingLocalWrites++;
+
       db.runTransaction(async (tx) => {
         const snap = await tx.get(familyDocRef);
         if (!snap.exists) return;
@@ -1578,9 +1618,7 @@
         );
         tx.update(familyDocRef, { members });
       }).catch(err => console.error("Member edit transaction failed:", err))
-        .finally(() => {
-          pendingLocalWrites = Math.max(0, pendingLocalWrites - 1);
-        });
+        .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
 
     function clearAllPoints() {
@@ -1589,22 +1627,49 @@
       state.members.forEach(m => m.points = 0);
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
-
       pendingLocalWrites++;
+
       db.runTransaction(async (tx) => {
         const snap = await tx.get(familyDocRef);
         if (!snap.exists) return;
         const members = (snap.data().members || []).map(m => ({ ...m, points: 0 }));
         tx.update(familyDocRef, { members });
       }).catch(err => console.error("Clear points transaction failed:", err))
-        .finally(() => {
-          pendingLocalWrites = Math.max(0, pendingLocalWrites - 1);
-        });
+        .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
+    }
+
+    function toggleStreakAwardClaimed(awardId) {
+      requireAuthUser();
+      const target = state.streakAwards.find(a => a.id === awardId);
+      if (!target) return;
+      const nextClaimed = !target.claimed;
+      target.claimed = nextClaimed;
+      localStorage.setItem('familyHubData', JSON.stringify(state));
+      renderAll();
+      pendingLocalWrites++;
+
+      db.runTransaction(async (tx) => {
+        const snap = await tx.get(familyDocRef);
+        if (!snap.exists) return;
+        const data = snap.data();
+        const awards = (Array.isArray(data.streakAwards) ? data.streakAwards : []).map(a =>
+          a.id === awardId ? { ...a, claimed: nextClaimed } : a
+        );
+        tx.update(familyDocRef, { streakAwards: awards });
+      }).catch(err => console.error("Streak award update failed:", err))
+        .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
+    }
+
+    function deleteStreakAward(awardId) {
+      requireAuthUser();
+      if (!confirm("Remove this streak award record?")) return;
+      state.streakAwards = state.streakAwards.filter(a => a.id !== awardId);
+      updateFields({ streakAwards: state.streakAwards });
     }
 
     /* -------------------------------------------------------------------------
        TASK LIST MANAGEMENT (ATOMIC UPDATES, ORDERING & TRANSACTIONS)
-    ------------------------------------------------------------------------- */
+       ------------------------------------------------------------------------- */
     function addTask() {
       requireAuthUser();
       const name = document.getElementById('t-name').value.trim();
@@ -1617,6 +1682,7 @@
       const max = Number(document.getElementById('t-max').value) || 10;
       const min = Number(document.getElementById('t-min').value) || 2;
       const desc = document.getElementById('t-desc').value.trim();
+
       if (!name) return alert("Please enter a task name.");
       if (selectedUserIds.length === 0) return alert("Please select at least one user.");
 
@@ -1628,6 +1694,7 @@
           (maxVal, item, idx) => Math.max(maxVal, getTaskSortOrder(item, idx + 1)),
           0
         );
+
         return {
           id: Date.now() + index,
           name,
@@ -1648,12 +1715,14 @@
       });
 
       state.tasks.push(...createdTasks);
+
       document.getElementById('t-name').value = '';
       document.getElementById('t-type-category').value = 'daily';
       document.getElementById('t-goal').value = '0';
       document.getElementById('t-prize').value = '';
       document.getElementById('t-desc').value = '';
       document.querySelectorAll('.t-assignee-cb').forEach(cb => cb.checked = false);
+
       updateFields({ tasks: FieldValue.arrayUnion(...createdTasks) });
     }
 
@@ -1667,8 +1736,8 @@
       targetTask.sortOrder = parsedOrder;
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
-
       pendingLocalWrites++;
+
       db.runTransaction(async (tx) => {
         const snap = await tx.get(familyDocRef);
         if (!snap.exists) return;
@@ -1680,9 +1749,7 @@
         localStorage.setItem('familyHubData', JSON.stringify(state));
         tx.update(familyDocRef, { tasks: updatedTasks });
       }).catch(err => console.error("Task order transaction failed:", err))
-        .finally(() => {
-          pendingLocalWrites = Math.max(0, pendingLocalWrites - 1);
-        });
+        .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
 
     function deleteTask(id) {
@@ -1691,8 +1758,8 @@
       state.tasks = state.tasks.filter(t => t.id !== id);
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
-
       pendingLocalWrites++;
+
       db.runTransaction(async (tx) => {
         const snap = await tx.get(familyDocRef);
         if (!snap.exists) return;
@@ -1702,9 +1769,7 @@
         localStorage.setItem('familyHubData', JSON.stringify(state));
         tx.update(familyDocRef, { tasks: remainingTasks });
       }).catch(err => console.error("Delete task transaction failed:", err))
-        .finally(() => {
-          pendingLocalWrites = Math.max(0, pendingLocalWrites - 1);
-        });
+        .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
 
     function openEditTask(id) {
@@ -1751,8 +1816,8 @@
 
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
-
       pendingLocalWrites++;
+
       db.runTransaction(async (tx) => {
         const snap = await tx.get(familyDocRef);
         if (!snap.exists) return;
@@ -1764,9 +1829,7 @@
         localStorage.setItem('familyHubData', JSON.stringify(state));
         tx.update(familyDocRef, { tasks });
       }).catch(err => console.error("Task edit transaction failed:", err))
-        .finally(() => {
-          pendingLocalWrites = Math.max(0, pendingLocalWrites - 1);
-        });
+        .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
 
     function resetAllTaskChecks() {
@@ -1775,36 +1838,35 @@
       state.tasks.forEach(t => t.lastCompleted = null);
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
-
       pendingLocalWrites++;
+
       db.runTransaction(async (tx) => {
         const snap = await tx.get(familyDocRef);
         if (!snap.exists) return;
         const tasks = (snap.data().tasks || []).map(t => ({ ...t, lastCompleted: null }));
         tx.update(familyDocRef, { tasks });
       }).catch(err => console.error("Reset checks transaction failed:", err))
-        .finally(() => {
-          pendingLocalWrites = Math.max(0, pendingLocalWrites - 1);
-        });
+        .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
 
     function resetAllTaskGoals() {
       requireAuthUser();
       if (!confirm("Reset all streak progress counters to 0?")) return;
-      state.tasks.forEach(t => { t.streak = 0; t.goalStreak = 0; });
+      state.tasks.forEach(t => {
+        t.streak = 0;
+        t.goalStreak = 0;
+      });
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
-
       pendingLocalWrites++;
+
       db.runTransaction(async (tx) => {
         const snap = await tx.get(familyDocRef);
         if (!snap.exists) return;
         const tasks = (snap.data().tasks || []).map(t => ({ ...t, streak: 0, goalStreak: 0 }));
         tx.update(familyDocRef, { tasks });
       }).catch(err => console.error("Reset goals transaction failed:", err))
-        .finally(() => {
-          pendingLocalWrites = Math.max(0, pendingLocalWrites - 1);
-        });
+        .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
 
     function clearActivityLog() {
@@ -1816,7 +1878,7 @@
 
     /* -------------------------------------------------------------------------
        CONFLICT-FREE TASK COMPLETION & APPROVAL WORKFLOW WITH LOGGING
-    ------------------------------------------------------------------------- */
+       ------------------------------------------------------------------------- */
     function completeTask(taskId) {
       requireAuthUser();
       const task = state.tasks.find(t => t.id === taskId);
@@ -1861,12 +1923,12 @@
       state.approvals.push(newApproval);
       state.logs.unshift(completedLog);
       if (state.logs.length > 200) state.logs = state.logs.slice(0, 200);
-
       showToast(member.role);
+
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
-
       pendingLocalWrites++;
+
       db.runTransaction(async (tx) => {
         const snap = await tx.get(familyDocRef);
         if (!snap.exists) return;
@@ -1874,6 +1936,7 @@
         const serverTasks = data.tasks || [];
         const serverTask = serverTasks.find(t => t.id === taskId);
         if (!serverTask) return;
+
         const serverIsAsNeeded = normalizeTaskCategory(serverTask) === 'as-needed';
         if (!serverIsAsNeeded && serverTask.lastCompleted === today) return;
 
@@ -1902,9 +1965,7 @@
           logs: updatedLogs
         });
       }).catch(err => console.error("Complete task transaction failed:", err))
-        .finally(() => {
-          pendingLocalWrites = Math.max(0, pendingLocalWrites - 1);
-        });
+        .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
 
     function handleApproval(appId, approved) {
@@ -1916,13 +1977,40 @@
       const task = state.tasks.find(t => t.id === targetTaskId);
       const member = state.members.find(m => m.id === app.memberId);
       const actionIso = new Date().toISOString();
+      const memberName = member ? member.name : app.memberName;
+      const taskTitle = task ? task.name : (app.taskName || app.choreName || 'Task');
+      const prizeName = (task && task.prize) ? task.prize : 'Prize';
+
+      let unlockedAward = null;
+      let streakLogEntry = null;
 
       if (approved) {
         if (member) member.points += app.points;
         if (task) {
           task.goalStreak = app.wasConsecutive ? ((task.goalStreak || 0) + 1) : 1;
           if (task.goal > 0 && task.goalStreak >= task.goal) {
-            alert(`🎉 ${member ? member.name : app.memberName} completed "${task.name}" ${task.goal} days in a row and unlocked: ${task.prize || 'Prize'}!`);
+            unlockedAward = {
+              id: Date.now() + Math.floor(Math.random() * 10000) + 5,
+              timestamp: actionIso,
+              memberId: app.memberId,
+              memberName,
+              taskId: task.id,
+              taskName: taskTitle,
+              streakDays: task.goal,
+              prize: prizeName,
+              claimed: false
+            };
+            streakLogEntry = {
+              id: Date.now() + Math.floor(Math.random() * 10000) + 6,
+              timestamp: actionIso,
+              memberId: app.memberId,
+              memberName,
+              type: 'prize',
+              label: 'Streak Unlocked',
+              details: `${taskTitle} (${task.goal}d) -> ${prizeName}`,
+              points: 0
+            };
+            alert(`🎉 ${memberName} completed "${taskTitle}" ${task.goal} days in a row and unlocked: ${prizeName}!`);
             task.goalStreak = 0;
           }
         }
@@ -1947,13 +2035,18 @@
       };
 
       state.approvals.splice(appIndex, 1);
+      if (streakLogEntry) state.logs.unshift(streakLogEntry);
       state.logs.unshift(decisionLog);
       if (state.logs.length > 200) state.logs = state.logs.slice(0, 200);
+      if (unlockedAward) {
+        state.streakAwards.unshift(unlockedAward);
+        if (state.streakAwards.length > 200) state.streakAwards = state.streakAwards.slice(0, 200);
+      }
 
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
-
       pendingLocalWrites++;
+
       db.runTransaction(async (tx) => {
         const snap = await tx.get(familyDocRef);
         if (!snap.exists) return;
@@ -1965,15 +2058,40 @@
         const srvTaskId = serverApp.taskId ?? serverApp.choreId;
         let updatedMembers = data.members || [];
         let updatedTasks = data.tasks || [];
+        let txAward = null;
+        let txStreakLog = null;
 
         if (approved) {
           updatedMembers = updatedMembers.map(m =>
-            m.id === serverApp.memberId ? { ...m, points: (Number(m.points) || 0) + (Number(serverApp.points) || 0) } : m
+            m.id === serverApp.memberId
+              ? { ...m, points: (Number(m.points) || 0) + (Number(serverApp.points) || 0) }
+              : m
           );
           updatedTasks = updatedTasks.map(t => {
             if (t.id !== srvTaskId) return t;
             let nextGoalStreak = serverApp.wasConsecutive ? ((t.goalStreak || 0) + 1) : 1;
             if (t.goal > 0 && nextGoalStreak >= t.goal) {
+              txAward = unlockedAward || {
+                id: Date.now() + Math.floor(Math.random() * 10000) + 5,
+                timestamp: actionIso,
+                memberId: serverApp.memberId,
+                memberName: serverApp.memberName,
+                taskId: t.id,
+                taskName: t.name,
+                streakDays: t.goal,
+                prize: t.prize || 'Prize',
+                claimed: false
+              };
+              txStreakLog = streakLogEntry || {
+                id: Date.now() + Math.floor(Math.random() * 10000) + 6,
+                timestamp: actionIso,
+                memberId: serverApp.memberId,
+                memberName: serverApp.memberName,
+                type: 'prize',
+                label: 'Streak Unlocked',
+                details: `${t.name} (${t.goal}d) -> ${t.prize || 'Prize'}`,
+                points: 0
+              };
               nextGoalStreak = 0;
             }
             return { ...t, goalStreak: nextGoalStreak };
@@ -1990,23 +2108,26 @@
         }
 
         const existingLogs = Array.isArray(data.logs) ? data.logs : [];
-        const updatedLogs = [decisionLog, ...existingLogs].slice(0, 200);
+        const prependedLogs = txStreakLog ? [txStreakLog, decisionLog] : [decisionLog];
+        const updatedLogs = [...prependedLogs, ...existingLogs].slice(0, 200);
+
+        const existingAwards = Array.isArray(data.streakAwards) ? data.streakAwards : [];
+        const updatedAwards = txAward ? [txAward, ...existingAwards].slice(0, 200) : existingAwards;
 
         tx.update(familyDocRef, {
           members: updatedMembers,
           tasks: updatedTasks,
           approvals: FieldValue.arrayRemove(serverApp),
-          logs: updatedLogs
+          logs: updatedLogs,
+          streakAwards: updatedAwards
         });
       }).catch(err => console.error("Approval transaction failed:", err))
-        .finally(() => {
-          pendingLocalWrites = Math.max(0, pendingLocalWrites - 1);
-        });
+        .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
 
     /* -------------------------------------------------------------------------
        SETTINGS, BACKUP & RESTORE (ATOMIC FIELD UPDATES)
-    ------------------------------------------------------------------------- */
+       ------------------------------------------------------------------------- */
     function saveFamilyName() {
       state.familyName = document.getElementById('family-name-input').value.trim();
       updateFields({ familyName: state.familyName });
@@ -2088,7 +2209,7 @@
 
     /* -------------------------------------------------------------------------
        UI RENDERING ENGINE
-    ------------------------------------------------------------------------- */
+       ------------------------------------------------------------------------- */
     function renderMemberTaskItem(t, today, unit, cardColor) {
       const isAsNeeded = normalizeTaskCategory(t) === 'as-needed';
       const isDoneToday = t.lastCompleted === today;
@@ -2276,7 +2397,12 @@
             const pointsBadge = m.role !== 'adult' ? ` <span class="member-tab-badge">${m.points} ${unit}</span>` : '';
             const memberColor = m.color || 'var(--primary)';
             return `
-              <button type="button" class="member-tab-btn ${isActive ? 'active' : ''}" data-member-id="${m.id}" style="--member-color: ${memberColor};">
+              <button
+                type="button"
+                class="member-tab-btn ${isActive ? 'active' : ''}"
+                data-member-id="${m.id}"
+                style="--member-color: ${memberColor};"
+              >
                 <span>${m.name}</span>${pointsBadge}
               </button>
             `;
@@ -2291,14 +2417,12 @@
             lastCardSignature = cardSignature;
             const unit = currencyMap[activeMember.role] || '';
             const cardColor = activeMember.color || '#0d9488';
-
             const dailyTasks = sortTasksByOrder(
               memberTasks.filter(t => normalizeTaskCategory(t) === 'daily')
             );
             const asNeededTasks = sortTasksByOrder(
               memberTasks.filter(t => normalizeTaskCategory(t) === 'as-needed')
             );
-
             const completedTodayCount = dailyTasks.filter(t => t.lastCompleted === today).length;
             const remainingTodayCount = Math.max(0, dailyTasks.length - completedTodayCount);
 
@@ -2371,6 +2495,27 @@
         `).join('');
       }
 
+      const awardsSignature = JSON.stringify(state.streakAwards);
+      if (awardsSignature !== lastStreakAwardsSignature) {
+        lastStreakAwardsSignature = awardsSignature;
+        const awardsBody = document.getElementById('streak-awards-body');
+        if (awardsBody) {
+          awardsBody.innerHTML = state.streakAwards.length ? state.streakAwards.map(aw => `
+            <tr>
+              <td style="color:var(--text-muted); font-size:0.88rem;">${formatTimestamp(aw.timestamp)}</td>
+              <td><strong>${aw.memberName}</strong></td>
+              <td>${aw.taskName} (${aw.streakDays}d)</td>
+              <td><strong>${aw.prize || 'Prize'}</strong></td>
+              <td><span class="log-pill ${aw.claimed ? 'approved' : 'completed'}">${aw.claimed ? 'Given' : 'Needs Reward'}</span></td>
+              <td style="text-align:right; white-space:nowrap;">
+                <button type="button" class="btn-outline-primary" style="padding:6px 12px; font-size:0.85rem;" onclick="toggleStreakAwardClaimed(${aw.id})">${aw.claimed ? 'Mark Unclaimed' : 'Mark Given'}</button>
+                <button type="button" class="btn-outline-danger" style="padding:6px 12px; font-size:0.85rem;" onclick="deleteStreakAward(${aw.id})">X</button>
+              </td>
+            </tr>
+          `).join('') : `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">No streak rewards unlocked yet.</td></tr>`;
+        }
+      }
+
       const tasksTableSignature = JSON.stringify({ members: state.members, tasks: state.tasks });
       if (tasksTableSignature !== lastTasksTableSignature) {
         lastTasksTableSignature = tasksTableSignature;
@@ -2427,22 +2572,20 @@
       const approvalsSignature = JSON.stringify(state.approvals);
       if (approvalsSignature !== lastApprovalsSignature) {
         lastApprovalsSignature = approvalsSignature;
-        document.getElementById('approval-list-body').innerHTML = waitingCount
-          ? state.approvals.map(a => `
-              <tr>
-                <td><strong>${a.memberName}</strong></td>
-                <td>
-                  ${a.taskName || a.choreName}
-                  ${a.completedAt ? `<div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">Completed ${formatTimestamp(a.completedAt)}</div>` : ''}
-                </td>
-                <td>+${a.points}</td>
-                <td style="text-align:right;">
-                  <button type="button" class="btn-check" style="padding:8px 14px; font-size:0.88rem;" onclick="handleApproval(${a.id}, true)">Approve</button>
-                  <button type="button" class="btn-outline-danger" style="padding:6px 12px; font-size:0.88rem;" onclick="handleApproval(${a.id}, false)">Reject</button>
-                </td>
-              </tr>
-            `).join('')
-          : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">No pending approvals.</td></tr>`;
+        document.getElementById('approval-list-body').innerHTML = waitingCount ? state.approvals.map(a => `
+          <tr>
+            <td><strong>${a.memberName}</strong></td>
+            <td>
+              ${a.taskName || a.choreName}
+              ${a.completedAt ? `<div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">Completed ${formatTimestamp(a.completedAt)}</div>` : ''}
+            </td>
+            <td>+${a.points}</td>
+            <td style="text-align:right;">
+              <button type="button" class="btn-check" style="padding:8px 14px; font-size:0.88rem;" onclick="handleApproval(${a.id}, true)">Approve</button>
+              <button type="button" class="btn-outline-danger" style="padding:6px 12px; font-size:0.88rem;" onclick="handleApproval(${a.id}, false)">Reject</button>
+            </td>
+          </tr>
+        `).join('') : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">No pending approvals.</td></tr>`;
       }
 
       const logsSignature = JSON.stringify(state.logs);
@@ -2450,25 +2593,24 @@
         lastLogsSignature = logsSignature;
         const logBody = document.getElementById('activity-log-body');
         if (logBody) {
-          logBody.innerHTML = state.logs.length
-            ? state.logs.map(entry => {
-                const ptsNum = Number(entry.points) || 0;
-                const ptsFormatted = ptsNum > 0 ? `+${ptsNum}` : `${ptsNum}`;
-                const pillClass = entry.type === 'approved' ? 'approved'
-                  : entry.type === 'rejected' ? 'rejected'
-                  : entry.type === 'bonus' ? 'bonus'
-                  : 'completed';
-                return `
-                  <tr>
-                    <td style="color:var(--text-muted); font-size:0.88rem;">${formatTimestamp(entry.timestamp)}</td>
-                    <td><strong>${entry.memberName}</strong></td>
-                    <td><span class="log-pill ${pillClass}">${entry.label}</span></td>
-                    <td>${entry.details || ''}</td>
-                    <td><strong>${ptsFormatted}</strong></td>
-                  </tr>
-                `;
-              }).join('')
-            : `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No activity logged yet.</td></tr>`;
+          logBody.innerHTML = state.logs.length ? state.logs.map(entry => {
+            const ptsNum = Number(entry.points) || 0;
+            const ptsFormatted = ptsNum > 0 ? `+${ptsNum}` : `${ptsNum}`;
+            const pillClass = entry.type === 'approved' ? 'approved'
+              : entry.type === 'rejected' ? 'rejected'
+              : entry.type === 'bonus' ? 'bonus'
+              : entry.type === 'prize' ? 'prize'
+              : 'completed';
+            return `
+              <tr>
+                <td style="color:var(--text-muted); font-size:0.88rem;">${formatTimestamp(entry.timestamp)}</td>
+                <td><strong>${entry.memberName}</strong></td>
+                <td><span class="log-pill ${pillClass}">${entry.label}</span></td>
+                <td>${entry.details || ''}</td>
+                <td><strong>${ptsFormatted}</strong></td>
+              </tr>
+            `;
+          }).join('') : `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No activity logged yet.</td></tr>`;
         }
       }
     }
