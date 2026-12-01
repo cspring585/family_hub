@@ -28,20 +28,22 @@ function setAuthError(msg) {
   if (el) el.textContent = msg || '';
 }
 
+async function handleRedirectResult() {
+  try {
+    await auth.getRedirectResult();
+  } catch (err) {
+    if (err && err.code !== 'auth/popup-closed-by-user') {
+      setAuthError(err.message || 'Google sign-in failed.');
+    }
+  }
+}
+
 async function signInWithGoogle() {
   setAuthError('');
   try {
-    await auth.signInWithPopup(googleProvider);
+    await auth.signInWithRedirect(googleProvider);
   } catch (err) {
-    if (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment') {
-      try {
-        await auth.signInWithRedirect(googleProvider);
-      } catch (redirectErr) {
-        setAuthError(redirectErr.message || 'Google sign-in failed.');
-      }
-    } else if (err.code !== 'auth/popup-closed-by-user') {
-      setAuthError(err.message || 'Google sign-in failed.');
-    }
+    setAuthError(err.message || 'Google sign-in failed.');
   }
 }
 
