@@ -115,28 +115,6 @@
       transition: border-color 0.2s;
     }
     .gate-input:focus { border-color: var(--primary); }
-    .remember-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 0.9rem;
-      color: var(--text-muted);
-      margin-bottom: 24px;
-      cursor: pointer;
-      justify-content: flex-start;
-    }
-    .btn-primary-full {
-      width: 100%;
-      padding: 14px;
-      background: var(--primary);
-      color: white;
-      border: none;
-      border-radius: var(--radius-md);
-      font-size: 1rem;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .btn-primary-full:hover { background: var(--primary-hover); }
     .btn-google-signin {
       width: 100%;
       padding: 13px 16px;
@@ -277,6 +255,7 @@
       z-index: 1100;
       border-right: 1px solid var(--border);
       box-shadow: 10px 0 30px rgba(0, 0, 0, 0.15);
+      overflow-y: auto;
     }
     nav#sidebar.visible { transform: translateX(0); }
     .sidebar-label {
@@ -363,6 +342,7 @@
       position: relative;
     }
     h1 { font-size: 1.75rem; font-weight: 800; color: var(--text); letter-spacing: -0.03em; margin-bottom: 24px; }
+    h2 { font-size: 1.25rem; font-weight: 700; color: var(--text); letter-spacing: -0.01em; }
 
     /* SECTION ACCORDION HEADER */
     .section-header {
@@ -484,6 +464,25 @@
 
     .goal-bar { height: 6px; background: var(--surface-card); border-radius: var(--radius-sm); margin-top: 10px; overflow: hidden; }
     .goal-fill { height: 100%; background: var(--primary); transition: width 0.3s; }
+
+    .status-pill {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: var(--radius-sm);
+      white-space: nowrap;
+    }
+    .status-pill.claimed {
+      background: rgba(16, 185, 129, 0.16);
+      color: #059669;
+    }
+    html[data-theme="dark"] .status-pill.claimed { color: #34d399; }
+    .status-pill.unclaimed {
+      background: rgba(245, 158, 11, 0.16);
+      color: #d97706;
+    }
+    html[data-theme="dark"] .status-pill.unclaimed { color: #fbbf24; }
 
     /* BUTTONS & FORMS */
     button {
@@ -722,13 +721,14 @@
     </div>
   </header>
 
-  <!-- SLIDE-OUT ADMIN PANEL (ALPHABETICAL ORDER) -->
+  <!-- SLIDE-OUT ADMIN PANEL -->
   <nav id="sidebar">
     <div>
       <div class="sidebar-label">Navigation</div>
       <div class="nav-links">
         <button type="button" id="nav-dashboard" class="nav-btn active" onclick="showSection('dashboard', this)">🏠 Dashboard</button>
         <button type="button" id="nav-approvals" class="nav-btn" onclick="showSection('admin-approvals', this)">✅ Approvals <span id="badge-count" style="background:var(--danger); color:white; padding:2px 8px; border-radius:2px; font-size:0.75rem; margin-left:auto;">0</span></button>
+        <button type="button" id="nav-logs" class="nav-btn" onclick="showSection('admin-logs', this)">📜 Activity Log</button>
         <button type="button" id="nav-members" class="nav-btn" onclick="showSection('admin-members', this)">👥 Members</button>
         <button type="button" id="nav-settings" class="nav-btn" onclick="showSection('admin-settings', this)">🛠️ Settings</button>
         <button type="button" id="nav-tasks" class="nav-btn" onclick="showSection('admin-tasks', this)">⚙️ Task Lists</button>
@@ -780,6 +780,30 @@
       </div>
     </section>
 
+    <!-- ACTIVITY LOG SECTION -->
+    <section id="admin-logs" class="content-section hidden">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:20px;">
+          <h1 style="margin-bottom:0;">Activity Log</h1>
+          <button type="button" class="btn-outline-danger" onclick="clearActivityLog()">Clear Log</button>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Member</th>
+                <th>Event</th>
+                <th>Details</th>
+                <th>Change</th>
+              </tr>
+            </thead>
+            <tbody id="activity-log-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <!-- TASK LIST CONFIGURATION SECTION -->
     <section id="admin-tasks" class="content-section hidden">
       <div class="card">
@@ -816,8 +840,48 @@
           <div class="form-group"><label>Card Color</label><input type="color" id="m-color" value="#0d9488" style="height:46px; width:100%; padding:2px; cursor:pointer; border-radius:3px; border:1.5px solid var(--input-border); background:var(--input-bg);"></div>
           <button type="button" class="btn-outline-primary" onclick="addMember()">Add Member</button>
         </div>
+
+        <h2 style="margin-top:28px; margin-bottom:12px;">Bonus Points or Adjustment</h2>
+        <div class="admin-form-box">
+          <div class="form-group">
+            <label>Member</label>
+            <select id="bonus-member-select"></select>
+          </div>
+          <div class="form-group">
+            <label>Points Change</label>
+            <input type="number" id="bonus-points-input" placeholder="e.g. 5 or -2">
+          </div>
+          <div class="form-group">
+            <label>Reason</label>
+            <input type="text" id="bonus-reason-input" placeholder="Optional note">
+          </div>
+          <button type="button" class="btn-outline-primary" onclick="giveBonusPoints()">Apply Points</button>
+        </div>
+
         <div class="table-scroll">
           <table><thead><tr><th>Name</th><th>Role</th><th>Points</th><th style="text-align:right">Action</th></tr></thead><tbody id="member-list-body"></tbody></table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
+          <h2 style="margin:0;">Streak Awards</h2>
+          <button type="button" id="streak-filter-btn" class="btn-outline-primary" onclick="toggleStreakAwardFilter()">Filter: All</button>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Member</th>
+                <th>Task & Streak</th>
+                <th>Prize</th>
+                <th>Status</th>
+                <th style="text-align:right;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="streak-awards-body"></tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -1007,6 +1071,8 @@
       members: [],
       tasks: [],
       approvals: [],
+      logs: [],
+      streakAwards: [],
       calendarUrl: "",
       showCalendar: true,
       adminUsername: "admin",
@@ -1023,12 +1089,15 @@
     let redirectAfterLogin = null;
     let editId = null;
     let selectedMemberId = null;
+    let showOnlyUnclaimedAwards = false;
     let pendingLocalWrites = 0;
     let lastTabsSignature = '';
     let lastCardSignature = '';
     let lastMembersTableSignature = '';
     let lastTasksTableSignature = '';
     let lastApprovalsSignature = '';
+    let lastLogsSignature = '';
+    let lastStreakAwardsSignature = '';
     const currencyMap = { kid: "tokens", teen: "minutes", adult: "" };
 
     document.getElementById('member-tabs-container').addEventListener('click', (e) => {
@@ -1038,6 +1107,23 @@
       selectedMemberId = (selectedMemberId === memberId) ? null : memberId;
       renderAll();
     });
+
+    function appendLog(logList, entry) {
+      const nextLogs = Array.isArray(logList) ? [...logList] : [];
+      nextLogs.unshift({
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        timestamp: new Date().toISOString(),
+        ...entry
+      });
+      return nextLogs.slice(0, 200);
+    }
+
+    function formatTimestamp(isoStr) {
+      if (!isoStr) return '';
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return String(isoStr);
+      return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
 
     function setAuthError(msg) {
       const el = document.getElementById('auth-error-msg');
@@ -1056,10 +1142,10 @@
           try {
             await auth.signInWithRedirect(googleProvider);
           } catch (redirectErr) {
-            setAuthError(redirectErr.message || 'Google sign-in failed.');
+            setAuthError(redirectErr.message || 'Google sign in failed.');
           }
         } else if (err.code !== 'auth/popup-closed-by-user') {
-          setAuthError(err.message || 'Google sign-in failed.');
+          setAuthError(err.message || 'Google sign in failed.');
         }
       }
     }
@@ -1150,6 +1236,8 @@
         migrated.tasksVisible = migrated.choresVisible;
       }
       delete migrated.choresVisible;
+      if (!Array.isArray(migrated.logs)) migrated.logs = [];
+      if (!Array.isArray(migrated.streakAwards)) migrated.streakAwards = [];
       if (Array.isArray(migrated.approvals)) {
         migrated.approvals = migrated.approvals.map(a => ({
           ...a,
@@ -1265,6 +1353,7 @@
         if (targetSection === 'admin-approvals') {
           showSection('admin-approvals', document.getElementById('nav-approvals'));
         }
+        renderAll();
       } else {
         alert("Invalid username or password.");
       }
@@ -1304,10 +1393,14 @@
       document.getElementById(dynamicId).classList.toggle('hidden', val !== 'dynamic');
     }
 
-    function showToast(role) {
+    function showToast(role, customText) {
       const toast = document.getElementById('toast');
-      const list = role === 'teen' ? teenMessages : kidMessages;
-      toast.innerText = list[Math.floor(Math.random() * list.length)];
+      if (customText) {
+        toast.innerText = customText;
+      } else {
+        const list = role === 'teen' ? teenMessages : kidMessages;
+        toast.innerText = list[Math.floor(Math.random() * list.length)];
+      }
       toast.classList.add('show');
       setTimeout(() => toast.classList.remove('show'), 2500);
     }
@@ -1338,13 +1431,15 @@
 
       const effectiveStreak = task.lastCompleted === today ? activeStreak : activeStreak + 1;
       const step = Math.max(1, Math.round((max - min) / 4));
-      const earned = task.type === 'dynamic' ? Math.max(min, max - ((effectiveStreak - 1) * step)) : (Number(task.points) || 0);
+      const earned = task.type === 'dynamic'
+        ? Math.max(min, max - ((effectiveStreak - 1) * step))
+        : (Number(task.points) || 0);
 
       return { earned, effectiveStreak, activeStreak };
     }
 
     /* -------------------------------------------------------------------------
-       MEMBER MANAGEMENT (ATOMIC UPDATES)
+       MEMBER MANAGEMENT, BONUS POINTS & STREAK AWARDS (ATOMIC UPDATES)
     ------------------------------------------------------------------------- */
     function addMember() {
       requireAuthUser();
@@ -1411,10 +1506,32 @@
         .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
 
-    function clearAllPoints() {
+    function giveBonusPoints() {
       requireAuthUser();
-      if (!confirm("Reset all member point balances to 0?")) return;
-      state.members.forEach(m => m.points = 0);
+      const memberId = Number(document.getElementById('bonus-member-select').value);
+      const delta = parseInt(document.getElementById('bonus-points-input').value, 10);
+      const reason = document.getElementById('bonus-reason-input').value.trim();
+
+      if (!memberId) return alert("Please select a member.");
+      if (Number.isNaN(delta) || delta === 0) return alert("Please enter a non zero point amount.");
+
+      const member = state.members.find(m => m.id === memberId);
+      if (!member) return;
+
+      const label = reason ? `Bonus: ${reason}` : (delta > 0 ? "Bonus Points" : "Point Adjustment");
+      member.points = (Number(member.points) || 0) + delta;
+      state.logs = appendLog(state.logs, {
+        memberName: member.name,
+        role: member.role,
+        type: 'bonus',
+        taskName: label,
+        pointsDelta: delta,
+        unit: currencyMap[member.role] || ''
+      });
+
+      document.getElementById('bonus-points-input').value = '';
+      document.getElementById('bonus-reason-input').value = '';
+      showToast(member.role, delta > 0 ? `Added +${delta}! ⭐` : `Adjusted ${delta}`);
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
 
@@ -1422,8 +1539,94 @@
       db.runTransaction(async (tx) => {
         const snap = await tx.get(familyDocRef);
         if (!snap.exists) return;
-        const members = (snap.data().members || []).map(m => ({ ...m, points: 0 }));
-        tx.update(familyDocRef, { members });
+        const data = snap.data();
+        const members = (data.members || []).map(m =>
+          m.id === memberId ? { ...m, points: (Number(m.points) || 0) + delta } : m
+        );
+        const logs = appendLog(data.logs, {
+          memberName: member.name,
+          role: member.role,
+          type: 'bonus',
+          taskName: label,
+          pointsDelta: delta,
+          unit: currencyMap[member.role] || ''
+        });
+        tx.update(familyDocRef, { members, logs });
+      }).catch(err => console.error("Bonus points transaction failed:", err))
+        .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
+    }
+
+    function toggleStreakAwardFilter() {
+      showOnlyUnclaimedAwards = !showOnlyUnclaimedAwards;
+      lastStreakAwardsSignature = '';
+      renderAll();
+    }
+
+    function toggleStreakAwardClaimed(awardId) {
+      requireAuthUser();
+      const awardsList = Array.isArray(state.streakAwards) ? state.streakAwards : [];
+      const target = awardsList.find(a => String(a.id) === String(awardId));
+      if (!target) return;
+      const nextClaimed = !target.claimed;
+
+      state.streakAwards = awardsList.map(a =>
+        String(a.id) === String(awardId) ? { ...a, claimed: nextClaimed } : a
+      );
+      lastStreakAwardsSignature = '';
+      localStorage.setItem('familyHubData', JSON.stringify(state));
+      renderAll();
+
+      pendingLocalWrites++;
+      db.runTransaction(async (tx) => {
+        const snap = await tx.get(familyDocRef);
+        if (!snap.exists) return;
+        const latestAwards = Array.isArray(snap.data().streakAwards) ? snap.data().streakAwards : [];
+        const updatedAwards = latestAwards.map(a =>
+          String(a.id) === String(awardId) ? { ...a, claimed: nextClaimed } : a
+        );
+        tx.update(familyDocRef, { streakAwards: updatedAwards });
+      }).catch(err => console.error("Streak award toggle failed:", err))
+        .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
+    }
+
+    function clearActivityLog() {
+      requireAuthUser();
+      if (!confirm("Clear the entire Activity Log?")) return;
+      state.logs = [];
+      lastLogsSignature = '';
+      updateFields({ logs: [] });
+    }
+
+    function clearAllPoints() {
+      requireAuthUser();
+      if (!confirm("Reset all member point balances to 0?")) return;
+      state.members.forEach(m => m.points = 0);
+      state.logs = appendLog(state.logs, {
+        memberName: 'All Members',
+        role: 'adult',
+        type: 'reset',
+        taskName: 'Reset All Point Balances',
+        pointsDelta: 0,
+        unit: ''
+      });
+      localStorage.setItem('familyHubData', JSON.stringify(state));
+      renderAll();
+
+      pendingLocalWrites++;
+      db.runTransaction(async (tx) => {
+        const snap = await tx.get(familyDocRef);
+        if (!snap.exists) return;
+        const data = snap.data();
+        const members = (data.members || []).map(m => ({ ...m, points: 0 }));
+        const logs = appendLog(data.logs, {
+          memberName: 'All Members',
+          role: 'adult',
+          type: 'reset',
+          taskName: 'Reset All Point Balances',
+          pointsDelta: 0,
+          unit: ''
+        });
+        tx.update(familyDocRef, { members, logs });
       }).catch(err => console.error("Clear points transaction failed:", err))
         .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
@@ -1543,6 +1746,14 @@
       requireAuthUser();
       if (!confirm("Reset today's completion checkmarks for all tasks?")) return;
       state.tasks.forEach(t => t.lastCompleted = null);
+      state.logs = appendLog(state.logs, {
+        memberName: 'All Members',
+        role: 'adult',
+        type: 'reset',
+        taskName: 'Reset Daily Completion Checkmarks',
+        pointsDelta: 0,
+        unit: ''
+      });
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
 
@@ -1550,8 +1761,17 @@
       db.runTransaction(async (tx) => {
         const snap = await tx.get(familyDocRef);
         if (!snap.exists) return;
-        const tasks = (snap.data().tasks || []).map(t => ({ ...t, lastCompleted: null }));
-        tx.update(familyDocRef, { tasks });
+        const data = snap.data();
+        const tasks = (data.tasks || []).map(t => ({ ...t, lastCompleted: null }));
+        const logs = appendLog(data.logs, {
+          memberName: 'All Members',
+          role: 'adult',
+          type: 'reset',
+          taskName: 'Reset Daily Completion Checkmarks',
+          pointsDelta: 0,
+          unit: ''
+        });
+        tx.update(familyDocRef, { tasks, logs });
       }).catch(err => console.error("Reset checks transaction failed:", err))
         .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
@@ -1563,6 +1783,14 @@
         t.streak = 0;
         t.goalStreak = 0;
       });
+      state.logs = appendLog(state.logs, {
+        memberName: 'All Members',
+        role: 'adult',
+        type: 'reset',
+        taskName: 'Reset All Streak Progress',
+        pointsDelta: 0,
+        unit: ''
+      });
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
 
@@ -1570,8 +1798,17 @@
       db.runTransaction(async (tx) => {
         const snap = await tx.get(familyDocRef);
         if (!snap.exists) return;
-        const tasks = (snap.data().tasks || []).map(t => ({ ...t, streak: 0, goalStreak: 0 }));
-        tx.update(familyDocRef, { tasks });
+        const data = snap.data();
+        const tasks = (data.tasks || []).map(t => ({ ...t, streak: 0, goalStreak: 0 }));
+        const logs = appendLog(data.logs, {
+          memberName: 'All Members',
+          role: 'adult',
+          type: 'reset',
+          taskName: 'Reset All Streak Progress',
+          pointsDelta: 0,
+          unit: ''
+        });
+        tx.update(familyDocRef, { tasks, logs });
       }).catch(err => console.error("Reset goals transaction failed:", err))
         .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
@@ -1600,6 +1837,7 @@
         id: Date.now() + Math.floor(Math.random() * 10000),
         memberId: member.id,
         memberName: member.name,
+        role: member.role,
         taskId: task.id,
         taskName: task.name,
         points: info.earned,
@@ -1654,11 +1892,44 @@
       const member = state.members.find(m => m.id === app.memberId);
 
       if (approved) {
-        if (member) member.points += app.points;
+        if (member) member.points = (Number(member.points) || 0) + (Number(app.points) || 0);
+        state.logs = appendLog(state.logs, {
+          memberName: member ? member.name : app.memberName,
+          role: member ? member.role : (app.role || 'kid'),
+          type: 'approval',
+          taskName: task ? task.name : (app.taskName || app.choreName),
+          pointsDelta: Number(app.points) || 0,
+          unit: currencyMap[(member && member.role) || app.role] || ''
+        });
         if (task) {
           task.goalStreak = app.wasConsecutive ? ((task.goalStreak || 0) + 1) : 1;
           if (task.goal > 0 && task.goalStreak >= task.goal) {
-            alert(`🎉 ${member.name} completed "${task.name}" ${task.goal} days in a row and unlocked: ${task.prize || 'Prize'}!`);
+            const prizeLabel = task.prize || 'Streak Prize';
+            const mName = member ? member.name : app.memberName;
+            state.logs = appendLog(state.logs, {
+              memberName: mName,
+              role: member ? member.role : (app.role || 'kid'),
+              type: 'prize',
+              taskName: task.name,
+              pointsDelta: 0,
+              unit: currencyMap[(member && member.role) || app.role] || '',
+              prize: prizeLabel
+            });
+            state.streakAwards = [
+              {
+                id: Date.now() + Math.floor(Math.random() * 1000),
+                timestamp: new Date().toISOString(),
+                memberId: member ? member.id : app.memberId,
+                memberName: mName,
+                taskId: task.id,
+                taskName: task.name,
+                streakCount: task.goal,
+                prize: prizeLabel,
+                claimed: false
+              },
+              ...(state.streakAwards || [])
+            ].slice(0, 200);
+            alert(`${mName} completed "${task.name}" ${task.goal} days in a row and unlocked: ${prizeLabel}!`);
             task.goalStreak = 0;
           }
         }
@@ -1687,15 +1958,55 @@
         const srvTaskId = serverApp.taskId ?? serverApp.choreId;
         let updatedMembers = data.members || [];
         let updatedTasks = data.tasks || [];
+        let updatedLogs = Array.isArray(data.logs) ? [...data.logs] : [];
+        let updatedAwards = Array.isArray(data.streakAwards) ? [...data.streakAwards] : [];
 
         if (approved) {
+          const srvMember = updatedMembers.find(m => m.id === serverApp.memberId);
+          const srvTask = updatedTasks.find(t => t.id === srvTaskId);
+          const mName = srvMember ? srvMember.name : serverApp.memberName;
+          const mRole = srvMember ? srvMember.role : (serverApp.role || 'kid');
+
           updatedMembers = updatedMembers.map(m =>
             m.id === serverApp.memberId ? { ...m, points: (Number(m.points) || 0) + (Number(serverApp.points) || 0) } : m
           );
+          updatedLogs = appendLog(updatedLogs, {
+            memberName: mName,
+            role: mRole,
+            type: 'approval',
+            taskName: srvTask ? srvTask.name : (serverApp.taskName || serverApp.choreName),
+            pointsDelta: Number(serverApp.points) || 0,
+            unit: currencyMap[mRole] || ''
+          });
+
           updatedTasks = updatedTasks.map(t => {
             if (t.id !== srvTaskId) return t;
             let nextGoalStreak = serverApp.wasConsecutive ? ((t.goalStreak || 0) + 1) : 1;
             if (t.goal > 0 && nextGoalStreak >= t.goal) {
+              const prizeLabel = t.prize || 'Streak Prize';
+              updatedLogs = appendLog(updatedLogs, {
+                memberName: mName,
+                role: mRole,
+                type: 'prize',
+                taskName: t.name,
+                pointsDelta: 0,
+                unit: currencyMap[mRole] || '',
+                prize: prizeLabel
+              });
+              updatedAwards = [
+                {
+                  id: Date.now() + Math.floor(Math.random() * 1000),
+                  timestamp: new Date().toISOString(),
+                  memberId: serverApp.memberId,
+                  memberName: mName,
+                  taskId: t.id,
+                  taskName: t.name,
+                  streakCount: t.goal,
+                  prize: prizeLabel,
+                  claimed: false
+                },
+                ...updatedAwards
+              ].slice(0, 200);
               nextGoalStreak = 0;
             }
             return { ...t, goalStreak: nextGoalStreak };
@@ -1714,6 +2025,8 @@
         tx.update(familyDocRef, {
           members: updatedMembers,
           tasks: updatedTasks,
+          logs: updatedLogs,
+          streakAwards: updatedAwards,
           approvals: FieldValue.arrayRemove(serverApp)
         });
       }).catch(err => console.error("Approval transaction failed:", err))
@@ -1812,12 +2125,12 @@
        UI RENDERING ENGINE
     ------------------------------------------------------------------------- */
     function renderTaskRow(t) {
-      const logicLabel = t.type === 'dynamic' ? `D:${t.dynamic.min}-${t.dynamic.max}` : `S:${t.points}`;
+      const logicLabel = t.type === 'dynamic' ? `D:${t.dynamic.min} to ${t.dynamic.max}` : `S:${t.points}`;
       return `
         <tr>
           <td><strong>${t.name}</strong>${t.desc ? `<div style="font-size:0.85rem; color:var(--text-muted); margin-top:2px;">${t.desc}</div>` : ''}</td>
           <td>${t.goal ? t.goal + 'd' : 0}</td>
-          <td>${t.prize || '--'}</td>
+          <td>${t.prize || 'None'}</td>
           <td>${logicLabel}</td>
           <td style="text-align:right;">
             <button type="button" class="btn-outline-primary" style="padding:6px 12px; font-size:0.85rem;" onclick="openEditTask(${t.id})">Edit</button>
@@ -1825,6 +2138,93 @@
           </td>
         </tr>
       `;
+    }
+
+    function renderLogsSection() {
+      const tbody = document.getElementById('activity-log-body');
+      if (!tbody) return;
+      const logs = Array.isArray(state.logs) ? state.logs : [];
+      const sig = JSON.stringify(logs);
+      if (sig === lastLogsSignature) return;
+      lastLogsSignature = sig;
+
+      if (logs.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No activity logged yet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = logs.map(entry => {
+        let eventLabel = 'Activity';
+        if (entry.type === 'completion') eventLabel = 'Completed';
+        else if (entry.type === 'approval') eventLabel = 'Approved';
+        else if (entry.type === 'bonus') eventLabel = 'Bonus / Adjustment';
+        else if (entry.type === 'prize') eventLabel = 'Streak Unlocked';
+        else if (entry.type === 'reset') eventLabel = 'System Reset';
+
+        const details = entry.prize
+          ? `${entry.taskName || ''} • Prize: ${entry.prize}`
+          : (entry.taskName || '');
+
+        const delta = Number(entry.pointsDelta) || 0;
+        const changeText = delta === 0
+          ? 'No change'
+          : `${delta > 0 ? '+' : ''}${delta}${entry.unit ? ' ' + entry.unit : ''}`;
+
+        return `
+          <tr>
+            <td style="white-space:nowrap; color:var(--text-muted);">${formatTimestamp(entry.timestamp)}</td>
+            <td><strong>${entry.memberName || 'System'}</strong></td>
+            <td>${eventLabel}</td>
+            <td>${details}</td>
+            <td style="font-weight:700;">${changeText}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderStreakAwardsSection() {
+      const filterBtn = document.getElementById('streak-filter-btn');
+      const tbody = document.getElementById('streak-awards-body');
+      if (filterBtn) {
+        filterBtn.innerText = showOnlyUnclaimedAwards ? 'Filter: Unclaimed' : 'Filter: All';
+      }
+      if (!tbody) return;
+
+      const allAwards = Array.isArray(state.streakAwards) ? state.streakAwards : [];
+      const filteredAwards = showOnlyUnclaimedAwards
+        ? allAwards.filter(a => !a.claimed)
+        : allAwards;
+
+      const sig = JSON.stringify({ showOnlyUnclaimedAwards, filteredAwards });
+      if (sig === lastStreakAwardsSignature) return;
+      lastStreakAwardsSignature = sig;
+
+      if (filteredAwards.length === 0) {
+        const emptyMsg = showOnlyUnclaimedAwards
+          ? 'No unclaimed streak prizes.'
+          : 'No streak awards earned yet.';
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">No streak awards earned yet.</td></tr>`.replace('No streak awards earned yet.', emptyMsg);
+        return;
+      }
+
+      tbody.innerHTML = filteredAwards.map(award => {
+        const statusPill = award.claimed
+          ? `<span class="status-pill claimed">Claimed</span>`
+          : `<span class="status-pill unclaimed">Needs Reward</span>`;
+        const actionLabel = award.claimed ? 'Mark Unclaimed' : 'Mark Claimed';
+        return `
+          <tr>
+            <td style="white-space:nowrap; color:var(--text-muted);">${formatTimestamp(award.timestamp)}</td>
+            <td><strong>${award.memberName || 'Member'}</strong></td>
+            <td>${award.taskName || 'Task'} (${award.streakCount || 0}d)</td>
+            <td><strong>${award.prize || 'Streak Prize'}</strong></td>
+            <td>${statusPill}</td>
+            <td style="text-align:right; white-space:nowrap;">
+              <button type="button" class="btn-outline-primary" style="padding:6px 12px; font-size:0.85rem;" onclick="toggleStreakAwardClaimed(${award.id})">${actionLabel}</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
     }
 
     function renderAll() {
@@ -1849,6 +2249,7 @@
 
       const activeNav = document.querySelector('.nav-btn.active');
       const activeSectionId = activeNav && activeNav.id === 'nav-approvals' ? 'admin-approvals'
+        : activeNav && activeNav.id === 'nav-logs' ? 'admin-logs'
         : activeNav && activeNav.id === 'nav-members' ? 'admin-members'
         : activeNav && activeNav.id === 'nav-settings' ? 'admin-settings'
         : activeNav && activeNav.id === 'nav-tasks' ? 'admin-tasks'
@@ -1898,6 +2299,17 @@
       const adminUserInput = document.getElementById('change-admin-user-input');
       if (adminUserInput && document.activeElement !== adminUserInput) {
         adminUserInput.value = state.adminUsername || 'admin';
+      }
+
+      const bonusSelect = document.getElementById('bonus-member-select');
+      if (bonusSelect) {
+        const prevVal = bonusSelect.value;
+        bonusSelect.innerHTML = `<option value="">Select member...</option>` + state.members.map(m =>
+          `<option value="${m.id}">${m.name}</option>`
+        ).join('');
+        if (prevVal && state.members.some(m => String(m.id) === String(prevVal))) {
+          bonusSelect.value = prevVal;
+        }
       }
 
       const assigneeList = document.getElementById('t-assignee-list');
@@ -2067,6 +2479,9 @@
           </tr>
         `).join('') : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">No pending approvals.</td></tr>`;
       }
+
+      renderLogsSection();
+      renderStreakAwardsSection();
     }
 
     function updateClock() {
