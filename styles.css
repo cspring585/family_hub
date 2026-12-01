@@ -104,7 +104,8 @@ body {
 .top-header {
   background-color: var(--bg-surface);
   border-bottom: 1px solid var(--border-color);
-  padding: 14px 20px;
+  padding: 12px 20px;
+  min-height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -116,21 +117,23 @@ body {
 }
 
 .header-brand {
-  font-size: 1.35rem;
+  font-size: 1.3rem;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--text-main);
   text-decoration: none;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
 }
 
 .header-right {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 10px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .clock-pill {
@@ -141,6 +144,7 @@ body {
   border: 1px solid var(--border-color);
   padding: 6px 12px;
   border-radius: 999px;
+  white-space: nowrap;
 }
 
 .theme-toggle-btn {
@@ -151,10 +155,11 @@ body {
   height: 38px;
   border-radius: 10px;
   cursor: pointer;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .theme-toggle-btn:hover {
@@ -173,6 +178,8 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .admin-btn:hover {
@@ -195,6 +202,8 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 [data-theme="dark"] .approval-flag-btn {
@@ -205,13 +214,13 @@ body {
 
 .sidebar {
   position: fixed;
-  top: 67px;
+  top: 65px;
   left: 0;
   bottom: 0;
   width: 240px;
   background: var(--bg-surface);
   border-right: 1px solid var(--border-color);
-  padding: 18px 14px;
+  padding: 16px 14px;
   overflow-y: auto;
   z-index: 850;
   transform: translateX(-100%);
@@ -228,7 +237,7 @@ body {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-muted);
-  margin: 12px 10px 6px;
+  margin: 14px 10px 6px;
 }
 
 .nav-btn {
