@@ -1,472 +1,778 @@
-function renderHeaderAndBadges() {
-  const displayBrandName = (state.familyName && state.familyName.trim()) ? state.familyName.trim() : "Family Hub";
-  const headerBrand = document.getElementById('header-brand-title');
-  const footerBrand = document.getElementById('footer-brand-title');
-  if (headerBrand) headerBrand.innerText = displayBrandName;
-  if (footerBrand) footerBrand.innerText = displayBrandName;
-  document.title = displayBrandName;
-
-  const badgeEl = document.getElementById('badge-count');
-  const flagEl = document.getElementById('header-approval-flag');
-  const flagCountEl = document.getElementById('header-approval-count');
-  const adminBtn = document.getElementById('admin-header-btn');
-
-  if (firestorePermissionDenied) {
-    if (badgeEl) badgeEl.innerText = '0';
-    if (flagEl) flagEl.classList.add('hidden');
-    if (adminBtn) adminBtn.classList.add('hidden');
-    return;
-  }
-
-  const count = (state.approvals || []).length;
-  if (badgeEl) badgeEl.innerText = count;
-  if (flagCountEl) flagCountEl.innerText = count;
-  if (flagEl) {
-    flagEl.classList.toggle('hidden', count === 0);
-  }
-  if (adminBtn) {
-    adminBtn.classList.remove('hidden');
-  }
-}
-
-function renderMemberTabs() {
-  const container = document.getElementById('member-tabs-container');
-  if (!container) return;
-
-  if (!Array.isArray(state.members) || state.members.length === 0) {
-    lastTabsSignature = 'empty';
-    container.innerHTML = `<span style="color:var(--text-muted); font-size:0.9rem;">No members added yet.</span>`;
-    return;
-  }
-
-  const tabsSig = JSON.stringify(
-    state.members.map(m => [m.id, m.name, m.role, m.color, m.points, selectedMemberId === m.id])
-  );
-  if (tabsSig === lastTabsSignature) return;
-  lastTabsSignature = tabsSig;
-
-  container.innerHTML = state.members.map(m => {
-    const unit = currencyMap[m.role] || '';
-    const pts = Number(m.points) || 0;
-    const isSelected = selectedMemberId === m.id;
-    const accent = m.color || '#0d9488';
-    return `
-      <button type="button"
-        class="member-tab-btn ${isSelected ? 'active' : ''}"
-        data-member-id="${m.id}"
-        style="--member-accent:${accent};">
-        <span>${m.name}</span>
-        <span class="member-tab-pts">${pts}${unit ? ' ' + unit : ''}</span>
-      </button>
-    `;
-  }).join('');
-}
-
-function renderMemberTaskItem(t, today) {
-  const isDoneToday = t.lastCompleted === today;
-  const isPending = (state.approvals || []).some(a => a.taskId === t.id);
-  const { earned, effectiveStreak, activeStreak } = getStreakAndRewardInfo(t);
-  const goal = Number(t.goal) || 0;
-  const shownStreak = isDoneToday ? (t.streak || 0) : activeStreak;
-  const isAsNeeded = normalizeTaskCategory(t) === 'as-needed';
-
-  let statusBadge = '';
-  if (isDoneToday) {
-    statusBadge = `<span class="status-badge done">✓ Done Today</span>`;
-  } else if (isPending) {
-    statusBadge = `<span class="status-badge pending">⏳ Pending Approval</span>`;
-  } else {
-    statusBadge = `<span class="status-badge reward">+${earned} pts</span>`;
-  }
-
-  const streakText = isAsNeeded
-    ? 'As-needed task'
-    : (goal > 0
-      ? `Streak: ${shownStreak}/${goal} days${t.prize ? ` • Prize: ${t.prize}` : ''}`
-      : (shownStreak > 0 ? `Streak: ${shownStreak}d` : ''));
-
-  const nextStreakPreview = isAsNeeded ? shownStreak : effectiveStreak;
-  const willUnlockPrize = !isDoneToday && !isPending && goal > 0 && nextStreakPreview >= goal;
-
-  return `
-    <div class="chore-item ${isDoneToday ? 'completed-today' : ''} ${isPending ? 'pending-approval' : ''}">
-      <input type="checkbox"
-        class="chore-checkbox"
-        ${(isDoneToday || isPending) ? 'checked' : ''}
-        ${(isDoneToday || isPending) ? 'disabled' : ''}
-        onchange="toggleTask(${t.id})">
-      <div class="chore-info">
-        <div class="chore-title">${t.name}</div>
-        ${t.desc ? `<div class="chore-desc">${t.desc}</div>` : ''}
-        ${streakText ? `<div class="chore-streak">${streakText}${willUnlockPrize ? ' • Unlocks prize!' : ''}</div>` : ''}
-      </div>
-      ${statusBadge}
-    </div>
-  `;
-}
-
-function renderSelectedMemberCard() {
-  const slot = document.getElementById('selected-member-card-slot');
-  if (!slot) return;
-
-  if (!selectedMemberId) {
-    lastCardSignature = 'none';
-    slot.innerHTML = '';
-    return;
-  }
-
-  const member = (state.members || []).find(m => m.id === selectedMemberId);
-  if (!member) {
-    selectedMemberId = null;
-    lastCardSignature = 'none';
-    slot.innerHTML = '';
-    return;
-  }
-
-  const today = getLocalDateKey();
-  const memberTasks = sortTasksByOrder((state.tasks || []).filter(t => String(t.assigneeId) === String(member.id)));
-  const dailyTasks = memberTasks.filter(t => normalizeTaskCategory(t) === 'daily');
-  const asNeededTasks = memberTasks.filter(t => normalizeTaskCategory(t) === 'as-needed');
-
-  const cardSig = JSON.stringify({
-    member,
-    today,
-    dailyTasks,
-    asNeededTasks,
-    approvals: (state.approvals || []).filter(a => a.memberId === member.id)
+function appendLog(logList, entry) {
+  const nextLogs = Array.isArray(logList) ? [...logList] : [];
+  nextLogs.unshift({
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    timestamp: new Date().toISOString(),
+    ...entry
   });
-  if (cardSig === lastCardSignature) return;
-  lastCardSignature = cardSig;
-
-  const unit = currencyMap[member.role] || '';
-  const pts = Number(member.points) || 0;
-  const accent = member.color || '#0d9488';
-
-  const dailyHtml = dailyTasks.length > 0
-    ? dailyTasks.map(t => renderMemberTaskItem(t, today)).join('')
-    : `<div class="empty-tasks-note">No daily tasks assigned yet.</div>`;
-
-  const asNeededHtml = asNeededTasks.length > 0
-    ? asNeededTasks.map(t => renderMemberTaskItem(t, today)).join('')
-    : `<div class="empty-tasks-note">No as-needed tasks assigned yet.</div>`;
-
-  slot.innerHTML = `
-    <div class="member-card" style="border-top: 5px solid ${accent}; margin-top: 14px;">
-      <div class="member-header">
-        <div>
-          <div class="member-name">${member.name}</div>
-          <div class="member-role">${member.role}</div>
-        </div>
-        <div class="points-pill" style="background:${accent};">${pts}${unit ? ' ' + unit : ''}</div>
-      </div>
-      <div class="task-group-heading">Daily Tasks</div>
-      <div class="chore-list">${dailyHtml}</div>
-      <div class="task-group-heading" style="margin-top:16px;">As Needed</div>
-      <div class="chore-list">${asNeededHtml}</div>
-    </div>
-  `;
+  return nextLogs.slice(0, 200);
 }
 
-function renderCalendar() {
-  const calWrapper = document.getElementById('calendar-card-wrapper');
-  const calSlot = document.getElementById('calendar-slot');
-  const calBody = document.getElementById('cal-body');
-  const calIcon = document.getElementById('cal-icon');
-  const toggleEl = document.getElementById('show-calendar-toggle');
-
-  if (toggleEl) toggleEl.checked = state.showCalendar !== false;
-  if (calWrapper) {
-    calWrapper.classList.toggle('hidden', state.showCalendar === false);
-  }
-  if (calBody) {
-    calBody.style.display = state.calVisible === false ? 'none' : 'block';
-  }
-  if (calIcon) {
-    calIcon.innerText = state.calVisible === false ? '+' : '−';
-  }
-  if (!calSlot) return;
-
-  const normalizedUrl = normalizeCalendarUrl(state.calendarUrl);
-  if (!normalizedUrl) {
-    calSlot.innerHTML = `<div style="padding:20px; color:var(--text-muted); text-align:center;">No calendar URL configured yet. Add one in Settings.</div>`;
-    return;
-  }
-
-  const existingIframe = calSlot.querySelector('iframe');
-  if (!existingIframe || existingIframe.getAttribute('src') !== normalizedUrl) {
-    calSlot.innerHTML = `<iframe src="${normalizedUrl}" style="border:0; width:100%; height:460px; border-radius:4px;" frameborder="0" scrolling="no" title="Family Calendar"></iframe>`;
-  }
+function clearActivityLog() {
+  requireAuthUser();
+  if (!confirm("Clear the entire Activity Log?")) return;
+  runHouseholdMutation(() => ({ logs: [] }), "Failed to clear activity log:");
 }
 
-function renderDashboard() {
-  renderMemberTabs();
-  renderSelectedMemberCard();
-  renderCalendar();
+function getNextSortOrderForGroup(tasksList, assigneeId, taskType) {
+  const normalizedType = normalizeTaskCategory(taskType);
+  const matching = (tasksList || []).filter(t =>
+    String(t.assigneeId) === String(assigneeId) && normalizeTaskCategory(t) === normalizedType
+  );
+  if (matching.length === 0) return 1;
+  return Math.max(...matching.map((t, idx) => getTaskSortOrder(t, idx + 1))) + 1;
 }
 
-function renderApprovals() {
-  const tbody = document.getElementById('approval-list-body');
-  if (!tbody) return;
-  const approvals = state.approvals || [];
-  const sig = JSON.stringify(approvals);
-  if (sig === lastApprovalsSignature) return;
-  lastApprovalsSignature = sig;
+function moveTaskOrder(taskId, direction) {
+  requireAuthUser();
+  const currentTask = state.tasks.find(t => t.id === taskId);
+  if (!currentTask) return;
 
-  if (approvals.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--text-muted); padding:24px;">No pending approvals.</td></tr>`;
-    return;
-  }
+  const targetType = normalizeTaskCategory(currentTask);
+  const groupTasks = sortTasksByOrder(
+    state.tasks.filter(t => String(t.assigneeId) === String(currentTask.assigneeId) && normalizeTaskCategory(t) === targetType)
+  );
+  const idx = groupTasks.findIndex(t => t.id === taskId);
+  const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+  if (idx < 0 || swapIdx < 0 || swapIdx >= groupTasks.length) return;
 
-  tbody.innerHTML = approvals.map(a => {
-    const unit = currencyMap[a.role] || 'pts';
-    return `
-      <tr>
-        <td><strong>${a.memberName}</strong></td>
-        <td>${a.taskName}</td>
-        <td>+${a.points} ${unit}</td>
-        <td style="text-align:right; white-space:nowrap;">
-          <button type="button" class="btn-approve" onclick="handleApproval(${a.id}, true)">✓ Approve</button>
-          <button type="button" class="btn-deny" onclick="handleApproval(${a.id}, false)">✕ Deny</button>
-        </td>
-      </tr>
-    `;
-  }).join('');
-}
+  const otherTask = groupTasks[swapIdx];
+  const currentOrder = getTaskSortOrder(currentTask, idx + 1);
+  const otherOrder = getTaskSortOrder(otherTask, swapIdx + 1);
+  const nextCurrentOrder = currentOrder === otherOrder ? swapIdx + 1 : otherOrder;
+  const nextOtherOrder = currentOrder === otherOrder ? idx + 1 : currentOrder;
 
-function renderLogs() {
-  const tbody = document.getElementById('activity-log-body');
-  if (!tbody) return;
-  const logs = state.logs || [];
-  const sig = JSON.stringify(logs);
-  if (sig === lastLogsSignature) return;
-  lastLogsSignature = sig;
+  state.tasks = state.tasks.map(t => {
+    if (t.id === currentTask.id) return { ...t, sortOrder: nextCurrentOrder };
+    if (t.id === otherTask.id) return { ...t, sortOrder: nextOtherOrder };
+    return t;
+  });
 
-  if (logs.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:24px;">No activity logged yet.</td></tr>`;
-    return;
-  }
-
-  tbody.innerHTML = logs.map(entry => {
-    let eventLabel = 'Activity';
-    if (entry.type === 'completion') eventLabel = 'Completed';
-    else if (entry.type === 'approval') eventLabel = 'Approved';
-    else if (entry.type === 'bonus') eventLabel = 'Bonus / Adjustment';
-    else if (entry.type === 'prize') eventLabel = 'Streak Unlocked';
-    else if (entry.type === 'reset') eventLabel = 'System Reset';
-
-    const details = entry.prize
-      ? `${entry.taskName || ''} • Prize: ${entry.prize}`
-      : (entry.taskName || '');
-
-    const delta = Number(entry.pointsDelta) || 0;
-    const ptsText = delta === 0
-      ? '—'
-      : `${delta > 0 ? '+' : ''}${delta}${entry.unit ? ' ' + entry.unit : ''}`;
-
-    return `
-      <tr>
-        <td style="white-space:nowrap; color:var(--text-muted);">${formatTimestamp(entry.timestamp)}</td>
-        <td><strong>${entry.memberName || 'System'}</strong></td>
-        <td>${eventLabel}</td>
-        <td>${details}</td>
-        <td style="font-weight:700;">${ptsText}</td>
-      </tr>
-    `;
-  }).join('');
-}
-
-function renderStreakAwardsSection() {
-  const filterBtn = document.getElementById('streak-filter-btn');
-  const tbody = document.getElementById('streak-awards-body');
-  if (filterBtn) {
-    filterBtn.innerText = showOnlyUnclaimedAwards ? 'Filter: Unclaimed' : 'Filter: All';
-  }
-  if (!tbody) return;
-
-  const allAwards = Array.isArray(state.streakAwards) ? state.streakAwards : [];
-  const filteredAwards = showOnlyUnclaimedAwards
-    ? allAwards.filter(a => !a.claimed)
-    : allAwards;
-
-  const sig = JSON.stringify({ showOnlyUnclaimedAwards, filteredAwards });
-  if (sig === lastStreakAwardsSignature) return;
-  lastStreakAwardsSignature = sig;
-
-  if (filteredAwards.length === 0) {
-    const emptyMsg = showOnlyUnclaimedAwards
-      ? 'No unclaimed streak prizes.'
-      : 'No streak awards earned yet.';
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:20px;">${emptyMsg}</td></tr>`;
-    return;
-  }
-
-  tbody.innerHTML = filteredAwards.map(award => {
-    const statusBadge = award.claimed
-      ? `<span class="status-badge done">Claimed</span>`
-      : `<span class="status-badge pending">Needs Reward</span>`;
-    const actionLabel = award.claimed ? 'Mark Unclaimed' : 'Mark Claimed';
-    return `
-      <tr>
-        <td style="white-space:nowrap; color:var(--text-muted);">${formatTimestamp(award.timestamp)}</td>
-        <td><strong>${award.memberName || 'Member'}</strong></td>
-        <td>${award.taskName || 'Task'} (${award.streakCount || 0}d)</td>
-        <td><strong>${award.prize || 'Streak Prize'}</strong></td>
-        <td>${statusBadge}</td>
-        <td style="text-align:right; white-space:nowrap;">
-          <button type="button" class="btn-outline-primary" style="padding:5px 10px; font-size:0.8rem;" onclick="toggleStreakAwardClaimed(${award.id})">${actionLabel}</button>
-        </td>
-      </tr>
-    `;
-  }).join('');
-}
-
-function renderAdminFormsAndTables() {
-  const members = state.members || [];
-  const tasks = sortTasksByOrder(state.tasks || []);
-
-  const bonusSelect = document.getElementById('bonus-member-select');
-  if (bonusSelect) {
-    const prevVal = bonusSelect.value;
-    bonusSelect.innerHTML = `<option value="">Select member...</option>` + members.map(m =>
-      `<option value="${m.id}">${m.name}</option>`
-    ).join('');
-    if (prevVal && members.some(m => String(m.id) === String(prevVal))) {
-      bonusSelect.value = prevVal;
-    }
-  }
-
-  const assigneeList = document.getElementById('t-assignee-list');
-  if (assigneeList) {
-    const checkedIds = new Set(
-      [...assigneeList.querySelectorAll('input[type="checkbox"]:checked')].map(cb => String(cb.value))
+  runHouseholdMutation((tx, latest) => {
+    const latestTasks = Array.isArray(latest.tasks) ? latest.tasks : [];
+    const lCurrent = latestTasks.find(t => t.id === taskId);
+    if (!lCurrent) return null;
+    const lType = normalizeTaskCategory(lCurrent);
+    const lGroup = sortTasksByOrder(
+      latestTasks.filter(t => String(t.assigneeId) === String(lCurrent.assigneeId) && normalizeTaskCategory(t) === lType)
     );
-    assigneeList.innerHTML = members.length > 0
-      ? members.map(m => `
-          <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-weight:600; font-size:0.9rem;">
-            <input type="checkbox" value="${m.id}" ${checkedIds.has(String(m.id)) ? 'checked' : ''}>
-            <span>${m.name}</span>
-          </label>
-        `).join('')
-      : `<span style="color:var(--text-muted); font-size:0.85rem;">Add a member first.</span>`;
+    const lIdx = lGroup.findIndex(t => t.id === taskId);
+    const lSwapIdx = direction === 'up' ? lIdx - 1 : lIdx + 1;
+    if (lIdx < 0 || lSwapIdx < 0 || lSwapIdx >= lGroup.length) return null;
+    const lOther = lGroup[lSwapIdx];
+    const ordA = getTaskSortOrder(lCurrent, lIdx + 1);
+    const ordB = getTaskSortOrder(lOther, lSwapIdx + 1);
+    const newOrdA = ordA === ordB ? lSwapIdx + 1 : ordB;
+    const newOrdB = ordA === ordB ? lIdx + 1 : ordA;
+
+    const updatedTasks = latestTasks.map(t => {
+      if (t.id === lCurrent.id) return { ...t, sortOrder: newOrdA };
+      if (t.id === lOther.id) return { ...t, sortOrder: newOrdB };
+      return t;
+    });
+    return { tasks: updatedTasks };
+  }, "Failed to reorder task:");
+}
+
+function toggleTask(taskId) {
+  requireAuthUser();
+  const task = state.tasks.find(t => t.id === taskId);
+  if (!task) return;
+  const member = state.members.find(m => m.id === task.assigneeId);
+  const today = getLocalDateKey();
+  const isAlreadyDoneToday = task.lastCompleted === today;
+  const isAlreadyPending = state.approvals.some(a => a.taskId === taskId);
+
+  if (isAlreadyDoneToday || isAlreadyPending) return;
+
+  if (member && member.role === 'adult') {
+    const { earned, effectiveStreak } = getStreakAndRewardInfo(task);
+    const goal = Number(task.goal) || 0;
+    const nextStreak = normalizeTaskCategory(task) === 'as-needed' ? (task.streak || 0) : effectiveStreak;
+    const goalReached = goal > 0 && nextStreak >= goal;
+
+    task.lastCompleted = today;
+    task.streak = nextStreak;
+    if (goalReached) {
+      task.streak = 0;
+      task.lastCompleted = null;
+    }
+
+    state.logs = appendLog(state.logs, {
+      memberName: member.name,
+      role: member.role,
+      type: 'completion',
+      taskName: task.name,
+      pointsDelta: earned,
+      unit: currencyMap[member.role] || '',
+      prize: goalReached ? (task.prize || 'Streak Prize') : ''
+    });
+
+    if (goalReached) {
+      state.streakAwards = [
+        {
+          id: Date.now() + Math.floor(Math.random() * 1000),
+          timestamp: new Date().toISOString(),
+          memberId: member.id,
+          memberName: member.name,
+          taskId: task.id,
+          taskName: task.name,
+          streakCount: goal,
+          prize: task.prize || 'Streak Prize',
+          claimed: false
+        },
+        ...(state.streakAwards || [])
+      ].slice(0, 200);
+    }
+
+    showToast(member.role);
+
+    runHouseholdMutation((tx, latest) => {
+      const latestTasks = Array.isArray(latest.tasks) ? [...latest.tasks] : [];
+      const idx = latestTasks.findIndex(t => t.id === taskId);
+      if (idx === -1) return null;
+      const lTask = latestTasks[idx];
+      const lToday = getLocalDateKey();
+      if (lTask.lastCompleted === lToday) return null;
+
+      const info = getStreakAndRewardInfo(lTask);
+      const lGoal = Number(lTask.goal) || 0;
+      const lNextStreak = normalizeTaskCategory(lTask) === 'as-needed' ? (lTask.streak || 0) : info.effectiveStreak;
+      const lGoalReached = lGoal > 0 && lNextStreak >= lGoal;
+
+      latestTasks[idx] = {
+        ...lTask,
+        lastCompleted: lGoalReached ? null : lToday,
+        streak: lGoalReached ? 0 : lNextStreak
+      };
+
+      const nextLogs = appendLog(latest.logs, {
+        memberName: member.name,
+        role: member.role,
+        type: 'completion',
+        taskName: lTask.name,
+        pointsDelta: info.earned,
+        unit: currencyMap[member.role] || '',
+        prize: lGoalReached ? (lTask.prize || 'Streak Prize') : ''
+      });
+
+      const patch = { tasks: latestTasks, logs: nextLogs };
+      if (lGoalReached) {
+        patch.streakAwards = [
+          {
+            id: Date.now() + Math.floor(Math.random() * 1000),
+            timestamp: new Date().toISOString(),
+            memberId: member.id,
+            memberName: member.name,
+            taskId: lTask.id,
+            taskName: lTask.name,
+            streakCount: lGoal,
+            prize: lTask.prize || 'Streak Prize',
+            claimed: false
+          },
+          ...(latest.streakAwards || [])
+        ].slice(0, 200);
+      }
+      return patch;
+    }, "Failed to complete adult task:");
+    return;
   }
 
-  const memberBody = document.getElementById('member-list-body');
-  if (memberBody) {
-    const memSig = JSON.stringify(members);
-    if (memSig !== lastMembersTableSignature) {
-      lastMembersTableSignature = memSig;
-      memberBody.innerHTML = members.length > 0
-        ? members.map(m => {
-            const unit = currencyMap[m.role] || '';
-            return `
-              <tr>
-                <td><span style="display:inline-block; width:12px; height:12px; border-radius:2px; background:${m.color || '#0d9488'}; margin-right:8px;"></span><strong>${m.name}</strong></td>
-                <td style="text-transform:capitalize;">${m.role}</td>
-                <td>${Number(m.points) || 0}${unit ? ' ' + unit : ''}</td>
-                <td style="text-align:right; white-space:nowrap;">
-                  <button type="button" class="btn-edit" onclick="openEditMember(${m.id})">Edit</button>
-                  <button type="button" class="btn-deny" onclick="deleteMember(${m.id})">Delete</button>
-                </td>
-              </tr>
-            `;
-          }).join('')
-        : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted); padding:20px;">No members yet.</td></tr>`;
+  const { earned } = getStreakAndRewardInfo(task);
+  const newApproval = {
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    memberId: member ? member.id : null,
+    memberName: member ? member.name : 'Unknown',
+    role: member ? member.role : 'kid',
+    taskId: task.id,
+    taskName: task.name,
+    points: earned,
+    submittedAt: new Date().toISOString()
+  };
+  state.approvals.push(newApproval);
+  showToast(member ? member.role : 'kid', "Sent for approval! ⏳");
+
+  runHouseholdMutation((tx, latest) => {
+    const latestApprovals = Array.isArray(latest.approvals) ? latest.approvals : [];
+    const lToday = getLocalDateKey();
+    const lTask = (latest.tasks || []).find(t => t.id === taskId);
+    if (lTask && lTask.lastCompleted === lToday) return null;
+    if (latestApprovals.some(a => a.taskId === taskId)) return null;
+    return { approvals: [...latestApprovals, newApproval] };
+  }, "Failed to submit task for approval:");
+}
+
+function buildApprovalResult(latestData, approvalId) {
+  const latestApprovals = Array.isArray(latestData.approvals) ? latestData.approvals : [];
+  const approval = latestApprovals.find(a => a.id === approvalId);
+  if (!approval) return null;
+
+  const latestMembers = Array.isArray(latestData.members) ? [...latestData.members] : [];
+  const latestTasks = Array.isArray(latestData.tasks) ? [...latestData.tasks] : [];
+  const memberIdx = latestMembers.findIndex(m => m.id === approval.memberId);
+  const taskIdx = latestTasks.findIndex(t => t.id === approval.taskId);
+
+  const member = memberIdx !== -1 ? latestMembers[memberIdx] : null;
+  const task = taskIdx !== -1 ? latestTasks[taskIdx] : null;
+  const pts = Number(approval.points) || 0;
+  const today = getLocalDateKey();
+
+  if (member) {
+    latestMembers[memberIdx] = {
+      ...member,
+      points: (Number(member.points) || 0) + pts
+    };
+  }
+
+  let goalReached = false;
+  let goal = 0;
+  let prizeName = '';
+  let nextStreak = 0;
+
+  if (task) {
+    const info = getStreakAndRewardInfo(task);
+    goal = Number(task.goal) || 0;
+    prizeName = task.prize || 'Streak Prize';
+    nextStreak = normalizeTaskCategory(task) === 'as-needed' ? (task.streak || 0) : info.effectiveStreak;
+    goalReached = goal > 0 && nextStreak >= goal;
+
+    latestTasks[taskIdx] = {
+      ...task,
+      lastCompleted: goalReached ? null : today,
+      streak: goalReached ? 0 : nextStreak
+    };
+  }
+
+  const nextApprovals = latestApprovals.filter(a => a.id !== approvalId);
+  let nextLogs = appendLog(latestData.logs, {
+    memberName: member ? member.name : approval.memberName,
+    role: member ? member.role : (approval.role || 'kid'),
+    type: 'approval',
+    taskName: task ? task.name : approval.taskName,
+    pointsDelta: pts,
+    unit: currencyMap[(member && member.role) || approval.role] || ''
+  });
+
+  let nextStreakAwards = Array.isArray(latestData.streakAwards) ? [...latestData.streakAwards] : [];
+  if (goalReached && task) {
+    const memberName = member ? member.name : approval.memberName;
+    const role = member ? member.role : (approval.role || 'kid');
+    nextLogs = appendLog(nextLogs, {
+      memberName,
+      role,
+      type: 'prize',
+      taskName: task.name,
+      pointsDelta: 0,
+      unit: currencyMap[role] || '',
+      prize: prizeName
+    });
+    nextStreakAwards = [
+      {
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        timestamp: new Date().toISOString(),
+        memberId: member ? member.id : approval.memberId,
+        memberName,
+        taskId: task.id,
+        taskName: task.name,
+        streakCount: goal,
+        prize: prizeName,
+        claimed: false
+      },
+      ...nextStreakAwards
+    ].slice(0, 200);
+  }
+
+  return {
+    approval,
+    member,
+    task,
+    pts,
+    goalReached,
+    goal,
+    prizeName,
+    patch: {
+      members: latestMembers,
+      tasks: latestTasks,
+      approvals: nextApprovals,
+      logs: nextLogs,
+      streakAwards: nextStreakAwards
+    }
+  };
+}
+
+function handleApproval(approvalId, approved) {
+  requireAuthUser();
+  const targetApproval = state.approvals.find(a => a.id === approvalId);
+  if (!targetApproval) return;
+
+  if (!approved) {
+    state.approvals = state.approvals.filter(a => a.id !== approvalId);
+    runHouseholdMutation((tx, latest) => {
+      const latestApprovals = Array.isArray(latest.approvals) ? latest.approvals : [];
+      return { approvals: latestApprovals.filter(a => a.id !== approvalId) };
+    }, "Failed to deny approval:");
+    return;
+  }
+
+  const preview = buildApprovalResult(state, approvalId);
+  if (preview) {
+    state.members = preview.patch.members;
+    state.tasks = preview.patch.tasks;
+    state.approvals = preview.patch.approvals;
+    state.logs = preview.patch.logs;
+    state.streakAwards = preview.patch.streakAwards;
+    if (preview.goalReached) {
+      showToast('kid', `🎉 Streak goal reached! Prize: ${preview.prizeName}`);
     }
   }
 
-  const taskBody = document.getElementById('task-list-body');
-  if (taskBody) {
-    const taskSig = JSON.stringify({ tasks, members });
-    if (taskSig !== lastTasksTableSignature) {
-      lastTasksTableSignature = taskSig;
-      taskBody.innerHTML = tasks.length > 0
-        ? tasks.map(t => {
-            const assignee = members.find(m => String(m.id) === String(t.assigneeId));
-            const assigneeLabel = assignee ? assignee.name : 'Unassigned';
-            const catLabel = normalizeTaskCategory(t) === 'as-needed' ? 'As Needed' : 'Daily';
-            const logicLabel = t.type === 'dynamic'
-              ? `Dynamic (${t.dynamic?.min ?? 2}-${t.dynamic?.max ?? 10})`
-              : `Static (${Number(t.points) || 0})`;
-            return `
-              <tr>
-                <td style="white-space:nowrap;">
-                  <button type="button" class="btn-edit" style="padding:4px 8px;" onclick="moveTaskOrder(${t.id}, 'up')">↑</button>
-                  <button type="button" class="btn-edit" style="padding:4px 8px;" onclick="moveTaskOrder(${t.id}, 'down')">↓</button>
-                </td>
-                <td>
-                  <strong>${t.name}</strong>
-                  <div style="font-size:0.8rem; color:var(--text-muted);">${assigneeLabel} • ${catLabel}</div>
-                </td>
-                <td>${Number(t.goal) > 0 ? `${t.goal}d` : '—'}</td>
-                <td>${t.prize || '—'}</td>
-                <td>${logicLabel}</td>
-                <td style="text-align:right; white-space:nowrap;">
-                  <button type="button" class="btn-edit" onclick="openEditTask(${t.id})">Edit</button>
-                  <button type="button" class="btn-deny" onclick="deleteTask(${t.id})">Delete</button>
-                </td>
-              </tr>
-            `;
-          }).join('')
-        : `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:20px;">No tasks configured yet.</td></tr>`;
-    }
-  }
+  runHouseholdMutation((tx, latest) => {
+    const result = buildApprovalResult(latest, approvalId);
+    return result ? result.patch : null;
+  }, "Failed to approve task:");
+}
 
-  const famInput = document.getElementById('family-name-input');
-  if (famInput && document.activeElement !== famInput) {
-    famInput.value = state.familyName || '';
-  }
-  const calInput = document.getElementById('cal-url-input');
-  if (calInput && document.activeElement !== calInput) {
-    calInput.value = state.calendarUrl || '';
-  }
-  const adminUserInput = document.getElementById('change-admin-user-input');
-  if (adminUserInput && document.activeElement !== adminUserInput) {
-    adminUserInput.value = state.adminUsername || 'admin';
-  }
+function giveBonusPoints() {
+  requireAuthUser();
+  const memberId = Number(document.getElementById('bonus-member-select').value);
+  const delta = parseInt(document.getElementById('bonus-points-input').value, 10);
+  const reason = document.getElementById('bonus-reason-input').value.trim();
 
+  if (!memberId) return alert("Please select a member.");
+  if (Number.isNaN(delta) || delta === 0) return alert("Please enter a non-zero point amount.");
+
+  const member = state.members.find(m => m.id === memberId);
+  if (!member) return;
+
+  const logLabel = reason ? `Bonus: ${reason}` : (delta > 0 ? "Bonus Points" : "Point Adjustment");
+  member.points = (Number(member.points) || 0) + delta;
+  state.logs = appendLog(state.logs, {
+    memberName: member.name,
+    role: member.role,
+    type: 'bonus',
+    taskName: logLabel,
+    pointsDelta: delta,
+    unit: currencyMap[member.role] || ''
+  });
+
+  document.getElementById('bonus-points-input').value = '';
+  document.getElementById('bonus-reason-input').value = '';
+  showToast(member.role, delta > 0 ? `Added +${delta}! ⭐` : `Adjusted ${delta}`);
+
+  runHouseholdMutation((tx, latest) => {
+    const latestMembers = Array.isArray(latest.members) ? [...latest.members] : [];
+    const idx = latestMembers.findIndex(m => m.id === memberId);
+    if (idx === -1) return null;
+    const lMember = latestMembers[idx];
+    latestMembers[idx] = {
+      ...lMember,
+      points: (Number(lMember.points) || 0) + delta
+    };
+    const nextLogs = appendLog(latest.logs, {
+      memberName: lMember.name,
+      role: lMember.role,
+      type: 'bonus',
+      taskName: logLabel,
+      pointsDelta: delta,
+      unit: currencyMap[lMember.role] || ''
+    });
+    return { members: latestMembers, logs: nextLogs };
+  }, "Failed to apply bonus points:");
+}
+
+function toggleStreakAwardFilter() {
+  showOnlyUnclaimedAwards = !showOnlyUnclaimedAwards;
+  lastStreakAwardsSignature = '';
   renderStreakAwardsSection();
 }
 
-function renderAll() {
-  renderHeaderAndBadges();
+function toggleStreakAwardClaimed(awardId) {
+  requireAuthUser();
+  const target = (state.streakAwards || []).find(a => a.id === awardId);
+  if (!target) return;
+  const nextClaimed = !target.claimed;
 
-  const restrictedNotice = document.getElementById('access-restricted-notice');
-  const mainSections = ['dashboard', 'admin-approvals', 'admin-logs', 'admin-tasks', 'admin-members', 'admin-settings'];
+  state.streakAwards = (state.streakAwards || []).map(a =>
+    a.id === awardId ? { ...a, claimed: nextClaimed } : a
+  );
+  lastStreakAwardsSignature = '';
 
-  if (firestorePermissionDenied) {
-    if (restrictedNotice) restrictedNotice.classList.remove('hidden');
-    mainSections.forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.classList.add('hidden');
+  runHouseholdMutation((tx, latest) => {
+    const awards = Array.isArray(latest.streakAwards) ? latest.streakAwards : [];
+    return {
+      streakAwards: awards.map(a => a.id === awardId ? { ...a, claimed: nextClaimed } : a)
+    };
+  }, "Failed to update streak award status:");
+}
+
+function clearAllPoints() {
+  requireAuthUser();
+  if (!confirm("Reset ALL family members' point balances to 0?")) return;
+  state.members.forEach(m => m.points = 0);
+  state.logs = appendLog(state.logs, {
+    memberName: 'All Members',
+    role: 'adult',
+    type: 'reset',
+    taskName: 'Reset All Point Balances',
+    pointsDelta: 0,
+    unit: ''
+  });
+  runHouseholdMutation((tx, latest) => {
+    const latestMembers = (latest.members || []).map(m => ({ ...m, points: 0 }));
+    const nextLogs = appendLog(latest.logs, {
+      memberName: 'All Members',
+      role: 'adult',
+      type: 'reset',
+      taskName: 'Reset All Point Balances',
+      pointsDelta: 0,
+      unit: ''
     });
-    return;
-  }
+    return { members: latestMembers, logs: nextLogs };
+  }, "Failed to reset all points:");
+}
 
-  if (restrictedNotice) restrictedNotice.classList.add('hidden');
+function addMember() {
+  requireAuthUser();
+  const name = document.getElementById('m-name').value.trim();
+  const role = document.getElementById('m-role').value;
+  const color = document.getElementById('m-color').value;
+  if (!name) return alert("Please enter a name");
+  const newMember = { id: Date.now() + Math.floor(Math.random() * 1000), name, role, color, points: 0 };
+  state.members.push(newMember);
+  document.getElementById('m-name').value = '';
+  runHouseholdMutation((tx, latest) => {
+    const latestMembers = Array.isArray(latest.members) ? latest.members : [];
+    return { members: [...latestMembers, newMember] };
+  }, "Failed to add member:");
+}
 
-  const activeNav = document.querySelector('.nav-btn.active');
-  const activeSectionId = activeNav && activeNav.id
-    ? activeNav.id.replace(/^nav-/, '')
-    : 'dashboard';
+function openEditMember(id) {
+  requireAuthUser();
+  const m = state.members.find(x => x.id === id);
+  if (!m) return;
+  editId = id;
+  document.getElementById('edit-m-name').value = m.name;
+  document.getElementById('edit-m-role').value = m.role;
+  document.getElementById('edit-m-points').value = m.points;
+  document.getElementById('edit-m-color').value = m.color || '#0d9488';
+  document.getElementById('edit-member-modal').style.display = 'flex';
+}
 
-  if (activeSectionId !== 'dashboard' && !isUnlocked) {
-    showSection('dashboard', document.getElementById('nav-dashboard'));
-  } else {
-    mainSections.forEach(id => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      if (id === activeSectionId) {
-        el.classList.remove('hidden');
+function submitMemberEdit() {
+  requireAuthUser();
+  const m = state.members.find(x => x.id === editId);
+  if (!m) return;
+  const updated = {
+    name: document.getElementById('edit-m-name').value.trim() || m.name,
+    role: document.getElementById('edit-m-role').value,
+    points: parseInt(document.getElementById('edit-m-points').value, 10) || 0,
+    color: document.getElementById('edit-m-color').value
+  };
+  Object.assign(m, updated);
+  closeModals();
+  runHouseholdMutation((tx, latest) => {
+    const latestMembers = (latest.members || []).map(item =>
+      item.id === editId ? { ...item, ...updated } : item
+    );
+    return { members: latestMembers };
+  }, "Failed to update member:");
+}
+
+function deleteMember(id) {
+  requireAuthUser();
+  if (!confirm("Delete this member?")) return;
+  state.members = state.members.filter(x => x.id !== id);
+  if (selectedMemberId === id) selectedMemberId = null;
+  runHouseholdMutation((tx, latest) => {
+    const latestMembers = (latest.members || []).filter(x => x.id !== id);
+    return { members: latestMembers };
+  }, "Failed to delete member:");
+}
+
+function addTask() {
+  requireAuthUser();
+  const name = document.getElementById('t-name').value.trim();
+  const taskType = normalizeTaskCategory(document.getElementById('t-type-category').value);
+  const checkedBoxes = [...document.querySelectorAll('#t-assignee-list input[type="checkbox"]:checked')];
+  const assigneeIds = checkedBoxes.map(cb => Number(cb.value));
+  const goal = parseInt(document.getElementById('t-goal').value, 10) || 0;
+  const prize = document.getElementById('t-prize').value.trim();
+  const type = document.getElementById('t-type').value;
+  const points = parseInt(document.getElementById('t-points').value, 10) || 0;
+  const min = parseInt(document.getElementById('t-min').value, 10) || 2;
+  const max = parseInt(document.getElementById('t-max').value, 10) || 10;
+  const desc = document.getElementById('t-desc').value.trim();
+
+  if (!name) return alert("Please enter a task name");
+  if (assigneeIds.length === 0) return alert("Please select at least one user");
+
+  const createdTasks = [];
+  const baseId = Date.now();
+  const workingTasks = [...state.tasks];
+
+  assigneeIds.forEach((assigneeId, idx) => {
+    const sortOrder = getNextSortOrderForGroup(workingTasks, assigneeId, taskType);
+    const newTask = {
+      id: baseId + idx + Math.floor(Math.random() * 100),
+      name,
+      taskType,
+      sortOrder,
+      assigneeId,
+      goal,
+      prize,
+      type,
+      points,
+      dynamic: { min, max },
+      desc,
+      streak: 0,
+      lastCompleted: null
+    };
+    workingTasks.push(newTask);
+    createdTasks.push(newTask);
+  });
+
+  state.tasks = workingTasks;
+  document.getElementById('t-name').value = '';
+  document.getElementById('t-desc').value = '';
+  document.getElementById('t-prize').value = '';
+  document.getElementById('t-goal').value = '0';
+
+  runHouseholdMutation((tx, latest) => {
+    const latestTasks = Array.isArray(latest.tasks) ? [...latest.tasks] : [];
+    assigneeIds.forEach((assigneeId, idx) => {
+      const sortOrder = getNextSortOrderForGroup(latestTasks, assigneeId, taskType);
+      latestTasks.push({
+        ...createdTasks[idx],
+        sortOrder
+      });
+    });
+    return { tasks: latestTasks };
+  }, "Failed to add task:");
+}
+
+function openEditTask(id) {
+  requireAuthUser();
+  const t = state.tasks.find(x => x.id === id);
+  if (!t) return;
+  editId = id;
+  document.getElementById('edit-t-name').value = t.name;
+  document.getElementById('edit-t-type-category').value = normalizeTaskCategory(t);
+  const assigneeSelect = document.getElementById('edit-t-assignee');
+  assigneeSelect.innerHTML = state.members.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+  assigneeSelect.value = t.assigneeId;
+  document.getElementById('edit-t-goal').value = t.goal || 0;
+  document.getElementById('edit-t-prize').value = t.prize || '';
+  document.getElementById('edit-t-type').value = t.type;
+  document.getElementById('edit-t-points').value = t.points;
+  document.getElementById('edit-t-min').value = t.dynamic ? t.dynamic.min : 2;
+  document.getElementById('edit-t-max').value = t.dynamic ? t.dynamic.max : 10;
+  document.getElementById('edit-t-desc').value = t.desc || '';
+  togglePointForm('edit-t-type', 'edit-t-static', 'edit-t-dynamic');
+  document.getElementById('edit-task-modal').style.display = 'flex';
+}
+
+function submitTaskEdit() {
+  requireAuthUser();
+  const t = state.tasks.find(x => x.id === editId);
+  if (!t) return;
+  const nextTaskType = normalizeTaskCategory(document.getElementById('edit-t-type-category').value);
+  const nextAssigneeId = Number(document.getElementById('edit-t-assignee').value);
+  const groupChanged = normalizeTaskCategory(t) !== nextTaskType || String(t.assigneeId) !== String(nextAssigneeId);
+  const nextSortOrder = groupChanged
+    ? getNextSortOrderForGroup(state.tasks.filter(item => item.id !== editId), nextAssigneeId, nextTaskType)
+    : getTaskSortOrder(t, 1);
+
+  const updated = {
+    name: document.getElementById('edit-t-name').value.trim() || t.name,
+    taskType: nextTaskType,
+    assigneeId: nextAssigneeId,
+    sortOrder: nextSortOrder,
+    goal: parseInt(document.getElementById('edit-t-goal').value, 10) || 0,
+    prize: document.getElementById('edit-t-prize').value.trim(),
+    type: document.getElementById('edit-t-type').value,
+    points: parseInt(document.getElementById('edit-t-points').value, 10) || 0,
+    dynamic: {
+      min: parseInt(document.getElementById('edit-t-min').value, 10) || 2,
+      max: parseInt(document.getElementById('edit-t-max').value, 10) || 10
+    },
+    desc: document.getElementById('edit-t-desc').value.trim()
+  };
+  Object.assign(t, updated);
+  closeModals();
+  runHouseholdMutation((tx, latest) => {
+    const latestTasks = (latest.tasks || []).map(item => {
+      if (item.id !== editId) return item;
+      const lGroupChanged = normalizeTaskCategory(item) !== nextTaskType || String(item.assigneeId) !== String(nextAssigneeId);
+      const lSortOrder = lGroupChanged
+        ? getNextSortOrderForGroup((latest.tasks || []).filter(other => other.id !== editId), nextAssigneeId, nextTaskType)
+        : getTaskSortOrder(item, nextSortOrder);
+      return { ...item, ...updated, sortOrder: lSortOrder };
+    });
+    return { tasks: latestTasks };
+  }, "Failed to update task:");
+}
+
+function deleteTask(id) {
+  requireAuthUser();
+  if (!confirm("Delete this task?")) return;
+  state.tasks = state.tasks.filter(x => x.id !== id);
+  runHouseholdMutation((tx, latest) => {
+    const latestTasks = (latest.tasks || []).filter(x => x.id !== id);
+    return { tasks: latestTasks };
+  }, "Failed to delete task:");
+}
+
+function resetAllTaskChecks() {
+  requireAuthUser();
+  if (!confirm("Reset today's completion checkmarks across ALL tasks so they can be checked off again?")) return;
+  const today = getLocalDateKey();
+  state.tasks.forEach(t => {
+    if (t.lastCompleted === today) {
+      t.lastCompleted = null;
+    }
+  });
+  state.approvals = [];
+  state.logs = appendLog(state.logs, {
+    memberName: 'All Members',
+    role: 'adult',
+    type: 'reset',
+    taskName: 'Reset Daily Completion Checkmarks',
+    pointsDelta: 0,
+    unit: ''
+  });
+  runHouseholdMutation((tx, latest) => {
+    const lToday = getLocalDateKey();
+    const latestTasks = (latest.tasks || []).map(t =>
+      t.lastCompleted === lToday ? { ...t, lastCompleted: null } : t
+    );
+    const nextLogs = appendLog(latest.logs, {
+      memberName: 'All Members',
+      role: 'adult',
+      type: 'reset',
+      taskName: 'Reset Daily Completion Checkmarks',
+      pointsDelta: 0,
+      unit: ''
+    });
+    return { tasks: latestTasks, approvals: [], logs: nextLogs };
+  }, "Failed to reset daily task checks:");
+}
+
+function resetAllTaskGoals() {
+  requireAuthUser();
+  if (!confirm("Reset streak counts and completion dates across ALL tasks?")) return;
+  state.tasks.forEach(t => {
+    t.streak = 0;
+    t.lastCompleted = null;
+  });
+  state.approvals = [];
+  state.logs = appendLog(state.logs, {
+    memberName: 'All Members',
+    role: 'adult',
+    type: 'reset',
+    taskName: 'Reset All Streak Progress',
+    pointsDelta: 0,
+    unit: ''
+  });
+  runHouseholdMutation((tx, latest) => {
+    const latestTasks = (latest.tasks || []).map(t => ({ ...t, streak: 0, lastCompleted: null }));
+    const nextLogs = appendLog(latest.logs, {
+      memberName: 'All Members',
+      role: 'adult',
+      type: 'reset',
+      taskName: 'Reset All Streak Progress',
+      pointsDelta: 0,
+      unit: ''
+    });
+    return { tasks: latestTasks, approvals: [], logs: nextLogs };
+  }, "Failed to reset streak goals:");
+}
+
+function saveFamilyName() {
+  requireAuthUser();
+  state.familyName = document.getElementById('family-name-input').value.trim();
+  updateFields({ familyName: state.familyName });
+  alert("Hub name updated!");
+}
+
+function saveCalendarUrl() {
+  requireAuthUser();
+  state.calendarUrl = document.getElementById('cal-url-input').value.trim();
+  updateFields({ calendarUrl: state.calendarUrl });
+  alert("Calendar URL updated!");
+}
+
+function toggleCalendarVisibility() {
+  requireAuthUser();
+  state.showCalendar = document.getElementById('show-calendar-toggle').checked;
+  updateFields({ showCalendar: state.showCalendar });
+}
+
+function updateAdminCredentials() {
+  requireAuthUser();
+  const nextUser = document.getElementById('change-admin-user-input').value.trim();
+  const nextPass = document.getElementById('change-pass-input').value.trim();
+  if (!nextUser) return alert("Admin username cannot be empty.");
+  if (!nextPass) return alert("Admin password cannot be empty.");
+  state.adminUsername = nextUser;
+  state.adminPasscode = nextPass;
+  document.getElementById('change-pass-input').value = '';
+  updateFields({ adminUsername: state.adminUsername, adminPasscode: state.adminPasscode });
+  alert("Admin credentials updated!");
+}
+
+function exportData() {
+  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(state, null, 2));
+  const dl = document.createElement('a');
+  dl.setAttribute("href", dataStr);
+  dl.setAttribute("download", "family_hub_backup.json");
+  document.body.appendChild(dl);
+  dl.click();
+  dl.remove();
+}
+
+function importData(event) {
+  requireAuthUser();
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const imported = JSON.parse(e.target.result);
+      if (imported && Array.isArray(imported.members) && Array.isArray(imported.tasks)) {
+        state = migrateLegacyFields({ ...state, ...imported });
+        saveFullDocument();
+        alert("Hub data restored successfully!");
       } else {
-        el.classList.add('hidden');
+        alert("Invalid backup file format.");
       }
-    });
-  }
+    } catch (err) {
+      alert("Error reading JSON file.");
+    }
+  };
+  reader.readAsText(file);
+}
 
-  renderDashboard();
-  if (isUnlocked) {
-    renderApprovals();
-    renderLogs();
-    renderAdminFormsAndTables();
-  }
+function nuclearReset() {
+  requireAuthUser();
+  if (!confirm("WARNING: This will erase ALL family members, tasks, points, logs, and settings from this browser AND Firebase! Continue?")) return;
+  if (!confirm("Are you 100% sure? This cannot be undone.")) return;
+
+  const freshState = {
+    familyName: "",
+    members: [],
+    tasks: [],
+    approvals: [],
+    logs: [],
+    streakAwards: [],
+    calendarUrl: "",
+    showCalendar: true,
+    adminUsername: "admin",
+    adminPasscode: "1234",
+    calVisible: true
+  };
+
+  localStorage.removeItem('familyHubData');
+  state = freshState;
+  saveFullDocument();
+  alert("System reset complete.");
 }
