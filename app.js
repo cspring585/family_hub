@@ -44,13 +44,20 @@ function updateClock() {
   }
 }
 
-document.getElementById('member-tabs-container').addEventListener('click', (e) => {
-  const btn = e.target.closest('.member-tab-btn');
-  if (!btn) return;
-  const memberId = Number(btn.dataset.memberId);
-  selectedMemberId = (selectedMemberId === memberId) ? null : memberId;
-  renderAll();
-});
+const memberTabsContainer = document.getElementById('member-tabs-container');
+if (memberTabsContainer) {
+  memberTabsContainer.addEventListener('click', (e) => {
+    const btn = e.target.closest('.member-tab-btn');
+    if (!btn) return;
+    const rawId = btn.dataset.memberId;
+    const memberId = Number(rawId);
+    const resolvedId = Number.isNaN(memberId) ? rawId : memberId;
+    selectedMemberId = (String(selectedMemberId) === String(resolvedId)) ? null : resolvedId;
+    lastTabsSignature = '';
+    lastCardSignature = '';
+    renderAll();
+  });
+}
 
 document.querySelectorAll('.modal-overlay').forEach((overlay) => {
   overlay.addEventListener('click', (e) => {
