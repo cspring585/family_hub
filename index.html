@@ -448,6 +448,13 @@
       white-space: nowrap;
     }
 
+    .member-task-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .member-task-grid .task-item { margin-bottom: 0; }
+
     .task-item {
       background: var(--surface);
       padding: 18px;
@@ -670,6 +677,7 @@
       }
       .user-header { margin-bottom: 14px; }
       .user-name { font-size: 1.1rem; }
+      .member-task-grid { grid-template-columns: 1fr; gap: 12px; }
 
       .task-item {
         flex-direction: column;
@@ -2619,7 +2627,7 @@
             const unit = currencyMap[activeMember.role] || '';
             const cardColor = activeMember.color || '#0d9488';
 
-            const tasksHtml = memberTasks.length ? memberTasks.map(t => {
+            const tasksHtml = memberTasks.length ? `<div class="member-task-grid">${memberTasks.map(t => {
               const isDone = t.lastCompleted === today;
               const info = getStreakAndRewardInfo(t);
               const currentGoalStreak = info.activeStreak > 0 ? (t.goalStreak || 0) : 0;
@@ -2641,7 +2649,7 @@
                   <button type="button" class="btn-check" ${isDone ? 'disabled' : ''} onclick="completeTask(${t.id})">${isDone ? '✓ Done' : 'Complete'}</button>
                 </div>
               `;
-            }).join('') : `<p style="color:var(--text-muted); font-size:0.95rem; padding:12px 0;">No tasks assigned to ${activeMember.name}.</p>`;
+            }).join('')}</div>` : `<p style="color:var(--text-muted); font-size:0.95rem; padding:12px 0;">No tasks assigned to ${activeMember.name}.</p>`;
 
             cardSlot.innerHTML = `
               <div class="user-card" style="border-top-color: ${cardColor};">
