@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true;
+    }
+    function memberPath(householdId) {
+      return /databases/$(database)/documents/households/$(householdId)/access/$(request.auth.uid);
+    }
+    function approved(householdId) {
+      return signedIn() && exists(memberPath(householdId));
+    }
+    function isAdmin(householdId) {
+      return approved(householdId) && get(memberPath(householdId)).data.role == 'admin';
+    }
+
+    match /households/{householdId} {
+      allow read, write: if false;
+      match /access/{uid} {
+        allow get: if signedIn() && request.auth.uid == uid;
+        allow list, create, update, delete: if false;
+      }
+      match /adultInvitations/{inviteId} {
+        allow read, write: if false;
+      }
+      match /settings/{documentId} {
+        allow read, write: if approved(householdId);
+      }
+      match /members/{documentId} {
+        allow read, write: if approved(householdId);
+      }
+      match /tasks/{documentId} {
+        allow read, write: if approved(householdId);
+      }
+      match /approvals/{documentId} {
+        allow read, write: if approved(householdId);
+      }
+      match /activityLogs/{documentId} {
+        allow read, write: if approved(householdId);
+      }
+      match /streakAwards/{documentId} {
+        allow read, write: if approved(householdId);
+      }
+      match /_meta/{documentId} {
+        allow read, write: if approved(householdId);
+      }
+      match /{document=**} {
+        allow read, write: if false;
+      }
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

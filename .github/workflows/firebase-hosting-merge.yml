@@ -11,6 +11,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install app and function dependencies
+        run: |
+          npm install --no-audit --no-fund
+          npm install --prefix functions --no-audit --no-fund
+      - name: Check and test
+        run: |
+          npm run check
+          npm test
+          npm run test:rules
+      - name: Build static app
+        run: npm run build
+      - name: Prepare Firebase service account
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/family-hub-service-account.json
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FAMILY_CALENDAR_34850 }}
+        run: node -e 'require("node:fs").writeFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, process.env.FIREBASE_SERVICE_ACCOUNT_JSON)'
+      - name: Deploy Firestore rules and Functions
+        run: npx firebase-tools deploy --only firestore:rules,functions --project family-calendar-34850 --non-interactive
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/family-hub-service-account.json
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}

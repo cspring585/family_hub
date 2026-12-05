@@ -1,0 +1,17 @@
+{
+  "name": "family-hub",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node --check src/app.js && node --check src/data.js && node --check src/auth.js && node --check src/firebase.js && node --check src/firebase-compat.js && node --check functions/index.js && node --check functions/access-control.js && node --check functions/scripts/migrate-household.js",
+    "test": "node --test tests/html.test.mjs functions/tests/access-control.test.cjs",
+    "test:rules": "firebase emulators:exec --project demo-family-hub --only firestore \"node --test tests/firestore.rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.4.0",
+    "firebase-tools": "15.38.1"
+  }
+}
