@@ -1,84 +1,68 @@
 # 🏠 Family Hub
 
-Family Hub is a gamified family chore and rewards dashboard. It helps households assign chores, track points or screen-time minutes, manage streak rewards, review approvals, and display a shared Google Calendar.
+Family Hub is a family chore and rewards dashboard. It supports member task lists, points and screen-time minutes, streak rewards, approval queues, and an embedded Google Calendar.
 
-## Features
+## Stack
 
-- Google sign-in with account approval checks
-- Real-time Firebase synchronization across devices
-- Multi-user chore assignments
-- Static and dynamic chore values
-- Streak goals and customizable prizes
-- Point, token, and screen-time tracking for different member roles
-- Pending-task approval queue
-- Light and dark themes
-- Embedded Google Calendar
-- Installable PWA support and offline app-shell caching
-- JSON export/import for hub backups
-- Configurable family name and household settings
+- Vanilla JavaScript ES modules with the Firebase modular Web SDK
+- Firebase Authentication, Cloud Firestore, and callable Cloud Functions
+- Firebase Hosting and a service worker for the installable app shell
 
-## Technology
+The static page is in `index.html`; application code is under `src/`. `src/data.js` stores household settings and each family record in separate Firestore documents.
 
-- HTML and CSS
-- Vanilla JavaScript
-- Firebase Authentication and Cloud Firestore
-- Firebase Hosting
-- Progressive Web App manifest and service worker
+## Local development
 
-This is currently implemented primarily in `index.html`, with `sw.js` providing offline caching.
-
-## Running locally
-
-Firebase Authentication and Firestore require an internet connection and an approved Firebase project configuration.
-
-For a basic local preview:
+Install Node.js 22 or later and the dependencies:
 
 ```bash
-python3 -m http.server 8000
+npm install
+npm install --prefix functions
+npm run build
 ```
 
-Then open `http://localhost:8000`.
+Serve the built app from `dist/` with a local static server. Google sign-in and callable functions require the configured Firebase project and authorized domain.
 
-For Firebase Hosting:
+Run checks and tests:
 
 ```bash
-firebase login
-firebase use <your-firebase-project-id>
-firebase deploy
+npm run check
+npm test
+npm run test:rules
 ```
 
-## Security
+The Firestore rules test runs against the Firebase Emulator Suite.
 
-The Firebase configuration embedded in `index.html` identifies your Firebase project; it is not an administrative secret. Data access must be protected with Firebase Authentication and appropriately configured Firestore Security Rules.
+## Access and data model
 
-Before production use:
+Only verified Google accounts listed under `households/spring_family/access/{uid}` can read or change household data. Each approved adult is an administrator. Children use the signed-in shared device. Approved accounts and pending invitations are changed only through callable Functions; the browser cannot change the access records directly.
 
-- Restrict Firestore reads and writes with tested security rules
-- Verify that only approved Google accounts can access household data
-- Use privileged operations only through trusted server-side code
-- Validate user input before storing it
-- Review the app's admin and credential-management behavior
+Family data is stored at:
 
-The browser UI must not be treated as the application's security boundary.
+- `households/spring_family/settings/main`
+- `households/spring_family/members/{memberId}`
+- `households/spring_family/tasks/{taskId}`
+- `households/spring_family/approvals/{approvalId}`
+- `households/spring_family/activityLogs/{logId}`
+- `households/spring_family/streakAwards/{awardId}`
 
-## Data backup
+The app uses `_meta/stateVersion` to serialize updates. Keep this document and the Firestore rules in sync with `src/data.js`.
 
-Signed-in family administrators can use the Hub Settings panel to export a JSON backup or restore a previously exported backup.
+## One-time migration and first deployment
 
-## Roadmap
+The first deployment requires a trusted admin record and a migration of the current `households/spring_family` document. Complete these steps before merging the modernization branch to `main`, because the main-branch workflow deploys Firestore rules, Functions, and Hosting.
 
-- [x] Standalone app prototype
-- [x] Firebase cloud synchronization
-- [x] Google Calendar integration
-- [x] Installable PWA shell
-- [ ] Hardened remote access and server-side authorization
-- [ ] Native mobile notifications
+1. In Firebase Console, create `households/spring_family/access/{ADMIN_FIREBASE_UID}` with `email` set to the adult's verified Google email and `role` set to `admin`. Use the Firebase Auth user ID, not the email, as the document ID.
+2. Set up Application Default Credentials for an account with Firebase Admin access. From the repository root, run `node functions/scripts/migrate-household.js` to make a private backup and inspect destination counts. The script is dry-run by default.
+3. After confirming the backup and counts, run `node functions/scripts/migrate-household.js --apply`. The script validates every destination collection and retains the old household document.
+4. Merge the changes. GitHub Actions deploys the rules and Functions before the static app.
+5. Sign in with the bootstrapped Google account, verify the family data and operations in the live app, and retain the backup. After confirming the migration, you may remove the old source document with `node functions/scripts/migrate-household.js --cleanup-legacy --confirmed-backup`.
 
-## Project structure
+Do not deploy the new rules and app before bootstrapping an admin and running the migration. The rules deliberately deny client access to the legacy root document.
 
-- `index.html` — application markup, styles, and client-side logic
-- `sw.js` — service-worker cache and update handling
-- `manifest.json` — PWA installation metadata
-- `firebase.json` — Firebase Hosting configuration
-- `.firebaserc` — local Firebase project mapping
-- `icon.svg`, `icon-192.png`, `icon-512.png` — app icons
+## Deployments
+
+Pull requests run syntax checks, unit tests, Firestore Emulator rule tests, and a static build before publishing a Hosting preview. Merging to `main` repeats those checks, deploys Firestore rules and Cloud Functions, then deploys the built app to Firebase Hosting. The repository secret `FIREBASE_SERVICE_ACCOUNT_FAMILY_CALENDAR_34850` must contain a Firebase deployment service account with Hosting, Firestore Rules, and Functions deployment permissions.
+
+## Backups
+
+Signed-in administrators can export and restore a JSON backup in Hub Settings. The migration script also writes a private, mode-restricted JSON backup in the current working directory. Keep backups outside the repository and do not commit them.
