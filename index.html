@@ -806,7 +806,7 @@
       <div class="card">
         <h1>Approval Queue</h1>
         <div class="table-scroll">
-          <table><thead><tr><th>Name</th><th>Task</th><th>Val</th><th style="text-align:right">Action</th></tr></thead><tbody id="approval-list-body"></tbody></table>
+          <table><thead><tr><th>Name</th><th>Task</th><th>Completed</th><th>Val</th><th style="text-align:right">Action</th></tr></thead><tbody id="approval-list-body"></tbody></table>
         </div>
       </div>
     </section>
@@ -824,6 +824,7 @@
               <tr>
                 <th>When</th>
                 <th>Member</th>
+                <th>By</th>
                 <th>Event</th>
                 <th>Details</th>
                 <th>Change</th>
@@ -971,6 +972,7 @@
       <div class="form-group" style="margin-bottom:14px;"><label>Role</label><select id="edit-m-role"><option value="kid">Kid</option><option value="teen">Teen</option><option value="adult">Adult</option></select></div>
       <div class="form-group" style="margin-bottom:14px;"><label>Points Balance</label><input type="number" id="edit-m-points"></div>
       <div class="form-group" style="margin-bottom:14px;"><label>Card Color</label><input type="color" id="edit-m-color" style="height:46px; width:100%; padding:2px; cursor:pointer; border-radius:3px; border:1.5px solid var(--input-border); background:var(--input-bg);"></div>
+      <div class="form-group" style="margin-bottom:14px;"><label style="display:flex; align-items:center; gap:8px; text-transform:none;"><input type="checkbox" id="edit-m-hidden"> Hide this user from the dashboard</label></div>
       <div class="modal-actions">
         <button type="button" class="btn-outline-danger" onclick="closeModals()">Cancel</button>
         <button type="button" class="btn-outline-primary" onclick="submitMemberEdit()">Save Changes</button>
