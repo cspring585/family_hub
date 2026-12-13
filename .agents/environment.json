@@ -1,0 +1,9 @@
+{
+  "install": "(command -v firebase >/dev/null 2>&1 || npm install -g firebase-tools --no-audit --no-fund) && firebase --version",
+  "terminals": [
+    {
+      "name": "Local Preview",
+      "command": "python3 -m http.server 8000"
+    }
+  ]
+}
