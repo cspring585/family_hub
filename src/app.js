@@ -1589,8 +1589,18 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
         cardSlot.innerHTML = '';
         lastCardSignature = '';
         cardSlot.classList.remove('show');
+        const selectionHint = document.getElementById('task-selection-hint');
+        if (selectionHint) {
+          selectionHint.textContent = 'Add a member to start a task list.';
+          selectionHint.classList.remove('hidden');
+        }
       } else {
         const dashboardMembers = state.members.filter(m => m.hiddenFromDashboard !== true);
+        const selectionHint = document.getElementById('task-selection-hint');
+        if (selectionHint) {
+          selectionHint.textContent = dashboardMembers.length ? 'Choose your name above to see your tasks.' : 'No members are currently shown on the dashboard.';
+          selectionHint.classList.toggle('hidden', dashboardMembers.some(m => m.id === selectedMemberId));
+        }
         const tabsSignature = JSON.stringify({
           selectedMemberId,
           members: dashboardMembers.map(m => ({ id: m.id, name: m.name, role: m.role, points: m.points, color: m.color }))
@@ -1639,8 +1649,8 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
                     <h4>${escapeHtml(t.name)}</h4>
                     <p>${t.desc ? escapeHtml(t.desc) + ' • ' : ''}<strong>${rewardText}</strong></p>
                     ${info.isDaily && t.goal > 0 ? `
-                      <p style="font-size:0.8rem; color:${cardColor}; font-weight:700; margin-top:6px;">🎁 ${escapeHtml(t.prize || 'Streak Prize')}: ${currentGoalStreak}/${escapeHtml(Number(t.goal) || 0)} days</p>
-                      <div class="goal-bar"><div class="goal-fill" style="width:${pct}%; background:${cardColor};"></div></div>
+                      <p style="font-size:0.8rem; color:var(--primary); font-weight:700; margin-top:6px;">🎁 ${escapeHtml(t.prize || 'Streak Prize')}: ${currentGoalStreak}/${escapeHtml(Number(t.goal) || 0)} days</p>
+                      <div class="goal-bar"><div class="goal-fill" style="width:${pct}%;"></div></div>
                     ` : ''}
                   </div>
                   <button type="button" class="btn-check" ${isDone ? 'disabled' : ''} onclick="completeTask(${Number(t.id)})">${isDone ? '✓ Done' : 'Complete'}</button>
