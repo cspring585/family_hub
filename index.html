@@ -267,6 +267,13 @@
       padding: 0 12px 14px;
     }
     .nav-links { display: flex; flex-direction: column; gap: 8px; }
+    .nav-group-label { padding: 14px 12px 2px; color: var(--text-muted); font-size: 0.7rem; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; }
+    .admin-home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .admin-home-card { margin: 0; padding: 22px; }
+    .admin-home-card p { color: var(--text-muted); margin: 8px 0 18px; line-height: 1.45; }
+    .admin-home-card h2 { margin: 0; }
+    .admin-home-card .btn-outline-primary { text-decoration: none; display: inline-flex; align-items: center; min-height: 42px; }
+    @media (max-width: 600px) { .admin-home-grid { grid-template-columns: 1fr; } }
     .nav-btn {
       background: none;
       border: none;
@@ -380,6 +387,7 @@
     .admin-maintenance { margin: 0 0 20px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
     .admin-maintenance summary { padding: 12px 14px; color: var(--text-muted); font-size: 0.9rem; font-weight: 700; cursor: pointer; }
     .admin-maintenance-actions { display: flex; gap: 10px; flex-wrap: wrap; padding: 0 14px 14px; }
+    .admin-maintenance-content { padding: 0 14px 14px; }
     #task-list-table, #member-directory { scroll-margin-top: calc(var(--header-height) + 18px); }
     .member-tabs {
       display: flex;
@@ -767,11 +775,16 @@
       <div class="sidebar-label">Navigation</div>
       <div class="nav-links">
         <button type="button" id="nav-dashboard" class="nav-btn active" onclick="showSection('dashboard', this)">🏠 Dashboard</button>
+        <div class="nav-group-label">Admin</div>
+        <button type="button" id="nav-admin-home" class="nav-btn" onclick="showSection('admin-home', this)">✨ Admin Overview</button>
+        <div class="nav-group-label">Review</div>
         <button type="button" id="nav-approvals" class="nav-btn" onclick="showSection('admin-approvals', this)">✅ Approvals <span id="badge-count" style="background:var(--danger); color:white; padding:2px 8px; border-radius:2px; font-size:0.75rem; margin-left:auto;">0</span></button>
-        <button type="button" id="nav-logs" class="nav-btn" onclick="showSection('admin-logs', this)">📜 Activity Log</button>
+        <button type="button" id="nav-logs" class="nav-btn" onclick="showSection('admin-logs', this)">📜 Activity</button>
+        <div class="nav-group-label">Manage</div>
+        <button type="button" id="nav-tasks" class="nav-btn" onclick="showSection('admin-tasks', this)">⚙️ Tasks</button>
         <button type="button" id="nav-members" class="nav-btn" onclick="showSection('admin-members', this)">👥 Members</button>
-        <button type="button" id="nav-settings" class="nav-btn" onclick="showSection('admin-settings', this)">🛠️ Settings</button>
-        <button type="button" id="nav-tasks" class="nav-btn" onclick="showSection('admin-tasks', this)">⚙️ Task Lists</button>
+        <div class="nav-group-label">Household</div>
+        <button type="button" id="nav-settings" class="nav-btn" onclick="showSection('admin-settings', this)">🛠️ Household Settings</button>
       </div>
     </div>
     <div style="display:flex; flex-direction:column; gap:10px;">
@@ -790,6 +803,41 @@
       <button type="button" class="btn-outline-primary" onclick="signOutGoogle()">🚪 Sign Out Google</button>
     </div>
 
+    <!-- ADMIN OVERVIEW SECTION -->
+    <section id="admin-home" class="content-section hidden">
+      <div class="card">
+        <h1>Admin Overview</h1>
+        <p style="color:var(--text-muted); margin-top:-12px; margin-bottom:24px;">Review pending activity, manage the household, and update Family Hub settings.</p>
+        <div class="admin-home-grid">
+          <div class="card admin-home-card">
+            <h2>Review approvals</h2>
+            <p id="admin-home-approval-count">0 task completions are waiting for review.</p>
+            <button type="button" class="btn-outline-primary" onclick="showSection('admin-approvals', document.getElementById('nav-approvals'))">Open approvals →</button>
+          </div>
+          <div class="card admin-home-card">
+            <h2>Manage tasks</h2>
+            <p>Create tasks, assign them to family members, and keep daily and as-needed work organized.</p>
+            <button type="button" class="btn-outline-primary" onclick="showSection('admin-tasks', document.getElementById('nav-tasks'))">Manage tasks →</button>
+          </div>
+          <div class="card admin-home-card">
+            <h2>Manage members</h2>
+            <p>Add or update family members, adjust balances, and choose who appears on the dashboard.</p>
+            <button type="button" class="btn-outline-primary" onclick="showSection('admin-members', document.getElementById('nav-members'))">Manage members →</button>
+          </div>
+          <div class="card admin-home-card">
+            <h2>Household settings</h2>
+            <p>Update your family hub name, calendar, sign-in details, and backups.</p>
+            <button type="button" class="btn-outline-primary" onclick="showSection('admin-settings', document.getElementById('nav-settings'))">Open settings →</button>
+          </div>
+          <div class="card admin-home-card">
+            <h2>Activity history</h2>
+            <p>See the record of changes and actions performed in the hub.</p>
+            <button type="button" class="btn-outline-primary" onclick="showSection('admin-logs', document.getElementById('nav-logs'))">View activity →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- DASHBOARD SECTION -->
     <section id="dashboard" class="content-section">
       <div class="card" style="position:relative;">
@@ -800,7 +848,6 @@
           <div id="member-tabs-container" class="member-tabs"></div>
         </div>
         <div id="selected-member-card-slot"></div>
-        <p id="task-selection-hint" style="padding:16px 0 4px; color:var(--text-muted);">Choose your name above to see your tasks.</p>
       </div>
 
       <div id="calendar-card-wrapper" class="card">
@@ -850,9 +897,10 @@
     <section id="admin-tasks" class="content-section hidden">
       <div class="card">
         <div class="section-title-row">
-          <h1>Task List Configuration</h1>
+          <h1>Tasks</h1>
           <div class="section-shortcuts"><a class="btn-outline-primary" href="#task-list-table">View existing tasks ↓</a></div>
         </div>
+        <p style="color:var(--text-muted); margin-top:-12px; margin-bottom:24px;">Create tasks, choose who they’re for, and set whether they’re daily or as needed.</p>
         <details class="admin-maintenance">
           <summary>Maintenance and resets</summary>
           <div class="admin-maintenance-actions">
@@ -884,9 +932,10 @@
     <section id="admin-members" class="content-section hidden">
       <div class="card">
         <div class="section-title-row">
-          <h1>Family Members</h1>
+          <h1>Members</h1>
           <div class="section-shortcuts"><a class="btn-outline-primary" href="#member-directory">View members ↓</a></div>
         </div>
+        <p style="color:var(--text-muted); margin-top:-12px; margin-bottom:24px;">Add people, manage dashboard visibility, and adjust balances.</p>
         <details class="admin-maintenance">
           <summary>Maintenance and resets</summary>
           <div class="admin-maintenance-actions"><button type="button" class="btn-outline-danger" onclick="clearAllPoints()">💰 Reset all balances</button></div>
@@ -947,7 +996,9 @@
     <!-- SETTINGS SECTION -->
     <section id="admin-settings" class="content-section hidden">
       <div class="card">
-        <h1>Hub Settings</h1>
+        <h1>Household Settings</h1>
+        <p style="color:var(--text-muted); margin-top:-12px; margin-bottom:24px;">Update household details and choose what appears on the dashboard.</p>
+        <h2 style="margin-bottom:14px;">Household Details</h2>
         <div class="admin-form-box">
           <div class="form-group" style="grid-column: 1 / -1;"><label>Hub / Family Name (Replaces Family Hub in Header)</label><input type="text" id="family-name-input" placeholder="e.g. Spring Family"></div>
           <button type="button" class="btn-outline-primary" onclick="saveFamilyName()">Save Hub Name</button>
@@ -963,22 +1014,31 @@
             </label>
           </div>
         </div>
-        <div class="admin-form-box">
-          <div class="form-group"><label>Admin Username</label><input type="text" id="change-admin-user-input" placeholder="admin"></div>
-          <div class="form-group"><label>Admin Password</label><input type="password" id="change-pass-input" placeholder="New Admin Password"></div>
-          <button type="button" class="btn-outline-primary" onclick="updateAdminCredentials()">Update Admin Login</button>
-        </div>
-        <div class="admin-form-box">
-          <div class="form-group" style="grid-column: 1 / -1;"><label>Website Entry Password</label><input type="password" id="change-site-pass-input" placeholder="New Site Password"></div>
-          <button type="button" class="btn-outline-primary" onclick="updateSitePassword()">Update Site Password</button>
-        </div>
-        <hr style="margin:24px 0; border:0; border-top:1px solid var(--border);">
-        <div style="display:flex; gap:12px; margin-bottom:24px; flex-wrap:wrap;">
-          <button type="button" class="btn-outline-primary" onclick="exportData()" style="flex:1; min-width:140px;">📤 Backup Hub</button>
-          <button type="button" class="btn-outline-primary" onclick="document.getElementById('importFile').click()" style="flex:1; min-width:140px;">📥 Restore Hub</button>
-          <input type="file" id="importFile" class="hidden" accept=".json" onchange="importData(event)">
-        </div>
-        <button type="button" class="btn-outline-danger" onclick="nuclearReset()" style="width:100%; margin-top:20px; padding:15px; font-weight:800;">☢️ NUCLEAR SYSTEM RESET</button>
+        <details class="admin-maintenance">
+          <summary>Access and sign-in</summary>
+          <div class="admin-maintenance-content">
+            <div class="admin-form-box">
+              <div class="form-group"><label>Admin Username</label><input type="text" id="change-admin-user-input" placeholder="admin"></div>
+              <div class="form-group"><label>Admin Password</label><input type="password" id="change-pass-input" placeholder="New Admin Password"></div>
+              <button type="button" class="btn-outline-primary" onclick="updateAdminCredentials()">Update Admin Login</button>
+            </div>
+            <div class="admin-form-box">
+              <div class="form-group" style="grid-column: 1 / -1;"><label>Website Entry Password</label><input type="password" id="change-site-pass-input" placeholder="New Site Password"></div>
+              <button type="button" class="btn-outline-primary" onclick="updateSitePassword()">Update Site Password</button>
+            </div>
+          </div>
+        </details>
+        <details class="admin-maintenance">
+          <summary>Backups and advanced actions</summary>
+          <div class="admin-maintenance-content">
+            <div style="display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap;">
+              <button type="button" class="btn-outline-primary" onclick="exportData()" style="flex:1; min-width:140px;">📤 Backup Hub</button>
+              <button type="button" class="btn-outline-primary" onclick="document.getElementById('importFile').click()" style="flex:1; min-width:140px;">📥 Restore Hub</button>
+              <input type="file" id="importFile" class="hidden" accept=".json" onchange="importData(event)">
+            </div>
+            <button type="button" class="btn-outline-danger" onclick="nuclearReset()" style="width:100%; padding:15px; font-weight:800;">☢️ NUCLEAR SYSTEM RESET</button>
+          </div>
+        </details>
       </div>
     </section>
   </main>
@@ -1159,6 +1219,8 @@
     let lastLogsSignature = '';
     let lastStreakAwardsSignature = '';
     let lastLoggedLoginUid = null;
+    let taskListIdleTimer = null;
+    const TASK_LIST_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
     const currencyMap = { kid: "tokens", teen: "minutes", adult: "" };
 
     document.getElementById('member-tabs-container').addEventListener('click', (e) => {
@@ -1166,7 +1228,36 @@
       if (!btn) return;
       const memberId = Number(btn.dataset.memberId);
       selectedMemberId = (selectedMemberId === memberId) ? null : memberId;
+      if (selectedMemberId === null) clearTaskListIdleTimer();
+      else scheduleTaskListIdleHide();
       renderAll();
+    });
+
+    function clearTaskListIdleTimer() {
+      if (taskListIdleTimer) clearTimeout(taskListIdleTimer);
+      taskListIdleTimer = null;
+    }
+
+    function scheduleTaskListIdleHide() {
+      clearTaskListIdleTimer();
+      if (selectedMemberId === null) return;
+      taskListIdleTimer = setTimeout(() => {
+        if (selectedMemberId === null) return;
+        selectedMemberId = null;
+        renderAll();
+      }, TASK_LIST_IDLE_TIMEOUT_MS);
+    }
+
+    function closeSelectedMemberTaskList() {
+      selectedMemberId = null;
+      clearTaskListIdleTimer();
+      renderAll();
+    }
+
+    ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'scroll'].forEach(eventName => {
+      document.addEventListener(eventName, () => {
+        if (selectedMemberId !== null) scheduleTaskListIdleHide();
+      }, { passive: true });
     });
 
     function appendLog(logList, entry) {
@@ -1498,6 +1589,8 @@
 
         if (targetSection === 'admin-approvals') {
           showSection('admin-approvals', document.getElementById('nav-approvals'));
+        } else {
+          showSection('admin-home', document.getElementById('nav-admin-home'));
         }
         renderAll();
       } else {
@@ -2615,7 +2708,8 @@
       }
 
       const activeNav = document.querySelector('.nav-btn.active');
-      const activeSectionId = activeNav && activeNav.id === 'nav-approvals' ? 'admin-approvals'
+      const activeSectionId = activeNav && activeNav.id === 'nav-admin-home' ? 'admin-home'
+        : activeNav && activeNav.id === 'nav-approvals' ? 'admin-approvals'
         : activeNav && activeNav.id === 'nav-logs' ? 'admin-logs'
         : activeNav && activeNav.id === 'nav-members' ? 'admin-members'
         : activeNav && activeNav.id === 'nav-settings' ? 'admin-settings'
@@ -2697,7 +2791,10 @@
       const tabsContainer = document.getElementById('member-tabs-container');
       const cardSlot = document.getElementById('selected-member-card-slot');
       const dashboardMembers = state.members.filter(m => m.hiddenFromDashboard !== true);
-      if (!dashboardMembers.some(m => m.id === selectedMemberId)) selectedMemberId = null;
+      if (!dashboardMembers.some(m => m.id === selectedMemberId)) {
+        selectedMemberId = null;
+        clearTaskListIdleTimer();
+      }
 
       if (dashboardMembers.length === 0) {
         tabsContainer.innerHTML = '';
@@ -2705,17 +2802,7 @@
         cardSlot.innerHTML = '';
         lastCardSignature = '';
         cardSlot.classList.remove('show');
-        const selectionHint = document.getElementById('task-selection-hint');
-        if (selectionHint) {
-          selectionHint.textContent = state.members.length ? 'No members are currently shown on the dashboard.' : 'Add a member to start a task list.';
-          selectionHint.classList.remove('hidden');
-        }
       } else {
-        const selectionHint = document.getElementById('task-selection-hint');
-        if (selectionHint) {
-          selectionHint.textContent = 'Choose your name above to see your tasks.';
-          selectionHint.classList.toggle('hidden', dashboardMembers.some(m => m.id === selectedMemberId));
-        }
         const tabsSignature = JSON.stringify({
           selectedMemberId,
           members: dashboardMembers.map(m => ({ id: m.id, name: m.name, role: m.role, points: m.points, color: m.color }))
@@ -2778,7 +2865,7 @@
                   <span class="user-name">${activeMember.name}'s Task List</span>
                   <div style="display:flex; align-items:center; gap:10px;">
                     ${activeMember.role !== 'adult' ? `<span class="user-points" style="background:${cardColor};">${activeMember.points} ${unit}</span>` : ''}
-                    <button type="button" onclick="selectedMemberId = null; renderAll();" style="background:none; border:none; font-size:1.1rem; cursor:pointer; color:var(--text-muted); padding:4px 8px;" title="Close">✕</button>
+                    <button type="button" onclick="closeSelectedMemberTaskList()" style="background:none; border:none; font-size:1.1rem; cursor:pointer; color:var(--text-muted); padding:4px 8px;" title="Close">✕</button>
                   </div>
                 </div>
                 ${tasksHtml}
@@ -2831,6 +2918,10 @@
       }
       const waitingCount = state.approvals.length;
       document.getElementById('badge-count').innerText = waitingCount;
+      const adminHomeApprovalCount = document.getElementById('admin-home-approval-count');
+      if (adminHomeApprovalCount) adminHomeApprovalCount.textContent = waitingCount === 1
+        ? '1 task completion is waiting for review.'
+        : `${waitingCount} task completions are waiting for review.`;
       document.getElementById('header-approval-count').innerText = waitingCount;
       document.getElementById('header-approval-flag').classList.toggle('hidden', waitingCount === 0);
 
