@@ -108,6 +108,7 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
       nextLogs.unshift({
         id: Date.now() + Math.floor(Math.random() * 1000),
         timestamp: new Date().toISOString(),
+        actor: entry.actor || currentAuthUser?.displayName || currentAuthUser?.email || 'Unknown user',
         ...entry
       });
       return nextLogs.slice(0, 200);
@@ -129,10 +130,8 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
       return (Array.isArray(tasks) ? tasks : [])
         .filter(t => t.assigneeId === assigneeId)
         .sort((a, b) => {
-          const orderA = typeof a.sortOrder === 'number' ? a.sortOrder : Number.MAX_SAFE_INTEGER;
-          const orderB = typeof b.sortOrder === 'number' ? b.sortOrder : Number.MAX_SAFE_INTEGER;
-          if (orderA !== orderB) return orderA - orderB;
-          return (Number(a.id) || 0) - (Number(b.id) || 0);
+          const category = (normalizeTaskCategory(a) === 'daily' ? 0 : 1) - (normalizeTaskCategory(b) === 'daily' ? 0 : 1);
+          return category || String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }) || (Number(a.id) || 0) - (Number(b.id) || 0);
         });
     }
 
@@ -222,6 +221,13 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
           state = migrateLegacyFields({ ...state, ...rawData });
           baselineState = JSON.parse(JSON.stringify(state));
           localStorage.setItem('familyHubData', JSON.stringify(state));
+          const loginKey = `familyHubLogin:${auth.currentUser?.uid || ''}`;
+          if (auth.currentUser && sessionStorage.getItem(loginKey) !== 'logged') {
+            state.logs = appendLog(state.logs, { type: 'audit', action: 'Login', details: `${auth.currentUser.email || auth.currentUser.displayName || 'User'} signed in` });
+            sessionStorage.setItem(loginKey, 'logged');
+            localStorage.setItem('familyHubData', JSON.stringify(state));
+            familyDocRef.update({ logs: state.logs }, baselineState).catch(showWriteError);
+          }
           checkSiteGate();
           renderAll();
         } else {
@@ -276,8 +282,16 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
       return migrated;
     }
 
-    function updateFields(patchObj) {
+    function updateFields(patchObj, audit) {
       requireAuthUser();
+      const changedFields = Object.keys(patchObj || {}).filter(key => key !== 'logs');
+      if (!audit && changedFields.length) {
+        audit = { action: 'Household updated', details: `Updated ${changedFields.join(', ')}` };
+      }
+      if (audit) {
+        state.logs = appendLog(state.logs, { type: 'audit', action: audit.action, details: audit.details });
+        patchObj = { ...patchObj, logs: state.logs };
+      }
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
       pendingLocalWrites++;
@@ -459,16 +473,17 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
       const newMember = { id: Date.now(), name, role, points: 0, color: color || '#0d9488' };
       state.members.push(newMember);
       document.getElementById('m-name').value = '';
-      updateFields({ members: FieldValue.arrayUnion(newMember) });
+      updateFields({ members: FieldValue.arrayUnion(newMember) }, { action: 'User added', details: `Added ${name} (${role})` });
     }
 
     function deleteMember(id) {
       requireAuthUser();
       if (!confirm("Delete this member and their tasks?")) return;
+      const deletedMemberName = state.members.find(m => m.id === id)?.name || 'member';
       state.members = state.members.filter(m => m.id !== id);
       state.tasks = state.tasks.filter(t => t.assigneeId !== id);
       if (selectedMemberId === id) selectedMemberId = null;
-      updateFields({ members: state.members, tasks: state.tasks });
+      updateFields({ members: state.members, tasks: state.tasks }, { action: 'User deleted', details: `Deleted ${deletedMemberName} and assigned tasks` });
     }
 
     function openEditMember(id) {
@@ -479,6 +494,7 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
       document.getElementById('edit-m-role').value = m.role;
       document.getElementById('edit-m-points').value = m.points;
       document.getElementById('edit-m-color').value = m.color || '#0d9488';
+      document.getElementById('edit-m-hidden').checked = m.hiddenFromDashboard === true;
       document.getElementById('edit-member-modal').style.display = 'flex';
     }
 
@@ -488,6 +504,7 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
       const newRole = document.getElementById('edit-m-role').value;
       const newPoints = Number(document.getElementById('edit-m-points').value) || 0;
       const newColor = document.getElementById('edit-m-color').value;
+      const hiddenFromDashboard = document.getElementById('edit-m-hidden').checked;
       const targetId = editId;
 
       closeModals();
@@ -498,7 +515,9 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
         localMember.role = newRole;
         localMember.points = newPoints;
         localMember.color = newColor;
+        localMember.hiddenFromDashboard = hiddenFromDashboard;
       }
+      state.logs = appendLog(state.logs, { type: 'audit', action: 'User updated', details: `${newName} profile updated${hiddenFromDashboard ? ' and hidden from dashboard' : ''}` });
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
 
@@ -508,9 +527,9 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
         if (!snap.exists) return;
         const data = snap.data();
         const members = (data.members || []).map(m =>
-          m.id === targetId ? { ...m, name: newName, role: newRole, points: newPoints, color: newColor } : m
+          m.id === targetId ? { ...m, name: newName, role: newRole, points: newPoints, color: newColor, hiddenFromDashboard } : m
         );
-        tx.update(familyDocRef, { members });
+        tx.update(familyDocRef, { members, logs: state.logs });
       }).catch(err => console.error("Member edit transaction failed:", err))
         .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
@@ -593,7 +612,8 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
         const updatedAwards = latestAwards.map(a =>
           String(a.id) === String(awardId) ? { ...a, claimed: nextClaimed } : a
         );
-        tx.update(familyDocRef, { streakAwards: updatedAwards });
+        const logs = appendLog(snap.data().logs, { type: 'audit', action: nextClaimed ? 'Streak prize claimed' : 'Streak prize unclaimed', details: `${nextClaimed ? 'Claimed' : 'Marked unclaimed'} ${target.prize || target.taskName || 'streak prize'} for ${target.memberName || 'member'}` });
+        tx.update(familyDocRef, { streakAwards: updatedAwards, logs });
       }).catch(err => console.error("Streak award toggle failed:", err))
         .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
@@ -601,9 +621,9 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
     function clearActivityLog() {
       requireAuthUser();
       if (!confirm("Clear the entire Activity Log?")) return;
-      state.logs = [];
+      state.logs = appendLog([], { type: 'audit', action: 'Activity log cleared', details: 'Cleared the activity log' });
       lastLogsSignature = '';
-      updateFields({ logs: [] });
+      updateFields({ logs: state.logs });
     }
 
     function clearAllPoints() {
@@ -690,7 +710,7 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
       document.getElementById('t-desc').value = '';
       document.querySelectorAll('.t-assignee-cb').forEach(cb => cb.checked = false);
 
-      updateFields({ tasks: FieldValue.arrayUnion(...createdTasks) });
+      updateFields({ tasks: FieldValue.arrayUnion(...createdTasks) }, { action: 'Task added', details: `Added ${name} (${taskType === 'daily' ? 'Daily' : 'As Needed'}) for ${selectedUserIds.map(id => state.members.find(m => m.id === id)?.name || 'member').join(', ')}` });
     }
 
     function deleteTask(id) {
@@ -699,9 +719,9 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
       const targetTask = state.tasks.find(t => t.id === id);
       state.tasks = state.tasks.filter(t => t.id !== id);
       if (targetTask) {
-        updateFields({ tasks: FieldValue.arrayRemove(targetTask) });
+        updateFields({ tasks: FieldValue.arrayRemove(targetTask) }, { action: 'Task deleted', details: `Deleted ${targetTask.name}` });
       } else {
-        updateFields({ tasks: state.tasks });
+        updateFields({ tasks: state.tasks }, { action: 'Task deleted', details: 'Deleted task' });
       }
     }
 
@@ -803,6 +823,7 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
 
       const localTask = state.tasks.find(x => x.id === targetId);
       if (localTask) Object.assign(localTask, updatedFields);
+      state.logs = appendLog(state.logs, { type: 'audit', action: 'Task updated', details: `Updated ${updatedFields.name}` });
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
 
@@ -813,7 +834,7 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
         const tasks = (snap.data().tasks || []).map(t =>
           t.id === targetId ? { ...t, ...updatedFields } : t
         );
-        tx.update(familyDocRef, { tasks });
+        tx.update(familyDocRef, { tasks, logs: state.logs });
       }).catch(err => console.error("Task edit transaction failed:", err))
         .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
@@ -909,6 +930,8 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
       task.streak = info.effectiveStreak;
       task.prevLastCompleted = task.lastCompleted || null;
       task.lastCompleted = today;
+      task.prevCompletedAt = task.completedAt || null;
+      task.completedAt = new Date().toISOString();
 
       let newApproval = null;
       if (isAdult) {
@@ -953,6 +976,7 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
           }
         }
       } else {
+        state.logs = appendLog(state.logs, { memberName: member.name, role: member.role, type: 'completion', taskName: task.name, pointsDelta: 0, unit: currencyMap[member.role] || '' });
         newApproval = {
           id: Date.now() + Math.floor(Math.random() * 10000),
           memberId: member.id,
@@ -960,6 +984,7 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
           role: member.role,
           taskId: task.id,
           taskName: task.name,
+          completedAt: task.completedAt,
           points: info.earned,
           wasConsecutive: info.isDaily && info.activeStreak > 0
         };
@@ -1023,6 +1048,8 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
             streak: serverInfo.effectiveStreak,
             prevLastCompleted: t.lastCompleted || null,
             lastCompleted: today,
+            prevCompletedAt: t.completedAt || null,
+            completedAt: task.completedAt,
             goalStreak: nextGoalStreak
           };
         });
@@ -1046,8 +1073,10 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
             streakAwards: updatedAwards
           });
         } else {
+          updatedLogs = appendLog(updatedLogs, { memberName: member.name, role: member.role, type: 'completion', taskName: serverTask.name, pointsDelta: 0, unit: currencyMap[member.role] || '' });
           tx.update(familyDocRef, {
             tasks: updatedTasks,
+            logs: updatedLogs,
             approvals: FieldValue.arrayUnion({
               ...newApproval,
               points: serverInfo.earned,
@@ -1116,10 +1145,17 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
       } else {
         if (task) {
           task.lastCompleted = task.prevLastCompleted || null;
+          task.completedAt = task.prevCompletedAt || null;
           if (task.prevStreak !== undefined) {
             task.streak = task.prevStreak;
           }
         }
+      }
+
+      if (!approved) {
+        state.logs = appendLog(state.logs, { memberName: app.memberName, role: app.role || 'kid', type: 'audit', action: 'Task rejected', taskName: app.taskName || app.choreName, details: `Rejected completion of ${app.taskName || app.choreName || 'task'}`, pointsDelta: 0 });
+      } else {
+        state.logs = appendLog(state.logs, { memberName: app.memberName, role: app.role || 'kid', type: 'audit', action: 'Task approved', taskName: app.taskName || app.choreName, details: `Approved completion of ${app.taskName || app.choreName || 'task'}`, pointsDelta: 0 });
       }
 
       state.approvals.splice(appIndex, 1);
@@ -1140,6 +1176,7 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
         let updatedTasks = data.tasks || [];
         let updatedLogs = Array.isArray(data.logs) ? [...data.logs] : [];
         let updatedAwards = Array.isArray(data.streakAwards) ? [...data.streakAwards] : [];
+        updatedLogs = appendLog(updatedLogs, { memberName: serverApp.memberName, role: serverApp.role || 'kid', type: 'audit', action: approved ? 'Task approved' : 'Task rejected', taskName: serverApp.taskName || serverApp.choreName, details: `${approved ? 'Approved' : 'Rejected'} completion of ${serverApp.taskName || serverApp.choreName || 'task'}`, pointsDelta: 0 });
 
         if (approved) {
           const srvMember = updatedMembers.find(m => m.id === serverApp.memberId);
@@ -1201,6 +1238,7 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
             return {
               ...t,
               lastCompleted: t.prevLastCompleted || null,
+              completedAt: t.prevCompletedAt || null,
               streak: t.prevStreak !== undefined ? t.prevStreak : (t.streak || 0)
             };
           });
@@ -1240,6 +1278,8 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
       if (!email) return alert('Enter the adult Google account email.');
       try {
         await inviteAdult(email);
+        state.logs = appendLog(state.logs, { type: 'audit', action: 'Adult invited', details: `Invited ${email}` });
+        updateFields({ logs: state.logs });
         input.value = '';
         document.getElementById('adult-access-message').innerText = 'Adult added to the approved sign-in list.';
         renderAdultAccessList(await listAdultAccess());
@@ -1248,7 +1288,12 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
 
     async function revokeAdultAccount(email) {
       if (!confirm('Remove Family Hub access for ' + email + '?')) return;
-      try { await revokeAdult(email); renderAdultAccessList(await listAdultAccess()); }
+      try {
+        await revokeAdult(email);
+        state.logs = appendLog(state.logs, { type: 'audit', action: 'Adult access revoked', details: `Removed ${email}` });
+        updateFields({ logs: state.logs });
+        renderAdultAccessList(await listAdultAccess());
+      }
       catch (error) { showWriteError(error); }
     }
 
@@ -1337,8 +1382,6 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
     function renderTaskRow(t, indexInGroup, groupLength) {
       const logicLabel = t.type === 'dynamic' ? `D:${t.dynamic.min} to ${t.dynamic.max}` : `S:${t.points}`;
       const scheduleBadge = normalizeTaskCategory(t) === 'as-needed' ? ' • As Needed' : '';
-      const isFirst = indexInGroup === 0;
-      const isLast = indexInGroup >= groupLength - 1;
       return `
         <tr>
           <td><strong>${escapeHtml(t.name)}</strong><span style="font-size:0.78rem; color:var(--text-muted); margin-left:6px;">${scheduleBadge}</span>${t.desc ? `<div style="font-size:0.85rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(t.desc)}</div>` : ''}</td>
@@ -1346,8 +1389,6 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
           <td>${escapeHtml(t.prize || 'None')}</td>
           <td>${escapeHtml(logicLabel)}</td>
           <td style="text-align:right; white-space:nowrap;">
-            <button type="button" class="btn-move" ${isFirst ? 'disabled' : ''} onclick="moveTaskOrder(${Number(t.id)}, 'up')" title="Move Up">↑</button>
-            <button type="button" class="btn-move" ${isLast ? 'disabled' : ''} onclick="moveTaskOrder(${Number(t.id)}, 'down')" title="Move Down">↓</button>
             <button type="button" class="btn-outline-primary" style="padding:6px 12px; font-size:0.85rem;" onclick="openEditTask(${Number(t.id)})">Edit</button>
             <button type="button" class="btn-outline-danger" style="padding:6px 12px; font-size:0.85rem;" onclick="deleteTask(${Number(t.id)})">X</button>
           </td>
@@ -1364,7 +1405,7 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
       lastLogsSignature = sig;
 
       if (logs.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No activity logged yet.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">No activity logged yet.</td></tr>`;
         return;
       }
 
@@ -1375,10 +1416,11 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
         else if (entry.type === 'bonus') eventLabel = 'Bonus / Adjustment';
         else if (entry.type === 'prize') eventLabel = 'Streak Unlocked';
         else if (entry.type === 'reset') eventLabel = 'System Reset';
+        else if (entry.type === 'audit') eventLabel = entry.action || 'Activity';
 
-        const details = entry.prize
+        const details = entry.details || (entry.prize
           ? `${entry.taskName || ''} • Prize: ${entry.prize}`
-          : (entry.taskName || '');
+          : (entry.taskName || ''));
 
         const delta = Number(entry.pointsDelta) || 0;
         const changeText = delta === 0
@@ -1389,6 +1431,7 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
           <tr>
             <td style="white-space:nowrap; color:var(--text-muted);">${escapeHtml(formatTimestamp(entry.timestamp))}</td>
             <td><strong>${escapeHtml(entry.memberName || 'System')}</strong></td>
+            <td>${escapeHtml(entry.actor || '—')}</td>
             <td>${escapeHtml(eventLabel)}</td>
             <td>${escapeHtml(details)}</td>
             <td style="font-weight:700;">${escapeHtml(changeText)}</td>
@@ -1547,14 +1590,15 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
         lastCardSignature = '';
         cardSlot.classList.remove('show');
       } else {
+        const dashboardMembers = state.members.filter(m => m.hiddenFromDashboard !== true);
         const tabsSignature = JSON.stringify({
           selectedMemberId,
-          members: state.members.map(m => ({ id: m.id, name: m.name, role: m.role, points: m.points, color: m.color }))
+          members: dashboardMembers.map(m => ({ id: m.id, name: m.name, role: m.role, points: m.points, color: m.color }))
         });
 
         if (tabsSignature !== lastTabsSignature) {
           lastTabsSignature = tabsSignature;
-          tabsContainer.innerHTML = state.members.map(m => {
+          tabsContainer.innerHTML = dashboardMembers.map(m => {
             const isActive = m.id === selectedMemberId;
             const unit = currencyMap[m.role] || '';
             const pointsBadge = m.role !== 'adult' ? ` <span class="member-tab-badge">${m.points} ${unit}</span>` : '';
@@ -1567,7 +1611,7 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
           }).join('');
         }
 
-        const activeMember = state.members.find(m => m.id === selectedMemberId);
+        const activeMember = dashboardMembers.find(m => m.id === selectedMemberId);
         if (activeMember) {
           const memberTasks = getMemberTasksSorted(state.tasks, activeMember.id);
           const cardSignature = JSON.stringify({ today, activeMember, memberTasks });
@@ -1577,7 +1621,10 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
             const unit = currencyMap[activeMember.role] || '';
             const cardColor = safeColor(activeMember.color);
 
-            const tasksHtml = memberTasks.length ? `<div class="member-task-grid">${memberTasks.map(t => {
+          const tasksHtml = memberTasks.length ? `<div class="member-task-grid">${['daily', 'as-needed'].map(category => {
+            const categoryTasks = memberTasks.filter(t => normalizeTaskCategory(t) === category);
+            if (!categoryTasks.length) return '';
+            return `<h3 class="task-category-heading" style="grid-column:1/-1; margin:14px 0 2px;">${category === 'daily' ? 'Daily' : 'As Needed'}</h3>${categoryTasks.map(t => {
               const isDone = t.lastCompleted === today;
               const info = getStreakAndRewardInfo(t);
               const currentGoalStreak = info.activeStreak > 0 ? (Number(t.goalStreak) || 0) : 0;
@@ -1599,7 +1646,8 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
                   <button type="button" class="btn-check" ${isDone ? 'disabled' : ''} onclick="completeTask(${Number(t.id)})">${isDone ? '✓ Done' : 'Complete'}</button>
                 </div>
               `;
-            }).join('')}</div>` : `<p style="color:var(--text-muted); font-size:0.95rem; padding:12px 0;">No tasks assigned to ${escapeHtml(activeMember.name)}.</p>`;
+            }).join('')}`;
+          }).join('')}</div>` : `<p style="color:var(--text-muted); font-size:0.95rem; padding:12px 0;">No tasks assigned to ${escapeHtml(activeMember.name)}.</p>`;
 
             cardSlot.innerHTML = `
               <div class="user-card" style="border-top-color: ${cardColor};">
@@ -1651,7 +1699,12 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
             </tr>
           `;
           if (memberTasks.length) {
-            groupedTasksHtml += memberTasks.map((t, idx) => renderTaskRow(t, idx, memberTasks.length)).join('');
+            ['daily', 'as-needed'].forEach(category => {
+              const categoryTasks = memberTasks.filter(t => normalizeTaskCategory(t) === category);
+              if (!categoryTasks.length) return;
+              groupedTasksHtml += `<tr class="group-header"><td colspan="5">${category === 'daily' ? 'Daily' : 'As Needed'}</td></tr>`;
+              groupedTasksHtml += categoryTasks.map((t, idx) => renderTaskRow(t, idx, categoryTasks.length)).join('');
+            });
           } else {
             groupedTasksHtml += `<tr><td colspan="5" style="color:var(--text-muted); font-size:0.9rem; padding-left:24px;">No tasks assigned.</td></tr>`;
           }
@@ -1664,7 +1717,10 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
             <tr class="group-header" style="background: rgba(100,100,100,0.1);">
               <td colspan="5">Unassigned<span class="group-badge">${unassignedTasks.length}</span></td>
             </tr>
-          ` + unassignedTasks.map((t, idx) => renderTaskRow(t, idx, unassignedTasks.length)).join('');
+          ` + ['daily', 'as-needed'].map(category => {
+            const group = unassignedTasks.filter(t => normalizeTaskCategory(t) === category).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }));
+            return group.length ? `<tr class="group-header"><td colspan="5">${category === 'daily' ? 'Daily' : 'As Needed'}</td></tr>${group.map((t, idx) => renderTaskRow(t, idx, group.length)).join('')}` : '';
+          }).join('');
         }
 
         document.getElementById('task-list-body').innerHTML = groupedTasksHtml || `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No tasks configured yet.</td></tr>`;
@@ -1682,13 +1738,14 @@ import { escapeHtml, safeColor, safeCalendarEmbedUrl } from './html.js';
           <tr>
             <td><strong>${escapeHtml(a.memberName)}</strong></td>
             <td>${escapeHtml(a.taskName || a.choreName)}</td>
+            <td style="white-space:nowrap; color:var(--text-muted);">${escapeHtml(formatTimestamp(a.completedAt || a.timestamp))}</td>
             <td>+${escapeHtml(Number(a.points) || 0)}</td>
             <td style="text-align:right;">
               <button type="button" class="btn-check" style="padding:8px 14px; font-size:0.88rem;" onclick="handleApproval(${Number(a.id)}, true)">Approve</button>
               <button type="button" class="btn-outline-danger" style="padding:6px 12px; font-size:0.88rem;" onclick="handleApproval(${Number(a.id)}, false)">Reject</button>
             </td>
           </tr>
-        `).join('') : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">No pending approvals.</td></tr>`;
+        `).join('') : `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No pending approvals.</td></tr>`;
       }
 
       renderLogsSection();
