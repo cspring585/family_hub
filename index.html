@@ -846,6 +846,26 @@
           </div>
         </div>
       </div>
+
+      <div class="card">
+        <h2 style="margin-top:0; margin-bottom:6px;">⚡ Quick Award: One-Off Task</h2>
+        <p style="color:var(--text-muted); margin-bottom:18px; font-size:0.95rem;">Award tokens or minutes on the spot for completed one-off tasks. Every award is recorded in the Activity Log.</p>
+        <div class="admin-form-box">
+          <div class="form-group">
+            <label>Member</label>
+            <select id="oneoff-member-select" onchange="updateOneOffUnitLabel()"></select>
+          </div>
+          <div class="form-group">
+            <label>Task Name</label>
+            <input type="text" id="oneoff-task-name" placeholder="e.g. Helped unload groceries" onkeydown="if(event.key==='Enter') awardOneOffTask()">
+          </div>
+          <div class="form-group">
+            <label id="oneoff-amount-label">Tokens / Minutes</label>
+            <input type="number" id="oneoff-amount-input" min="1" step="1" placeholder="e.g. 5" onkeydown="if(event.key==='Enter') awardOneOffTask()">
+          </div>
+          <button type="button" id="oneoff-submit-btn" class="btn-outline-primary" onclick="awardOneOffTask()">Award Tokens / Minutes</button>
+        </div>
+      </div>
     </section>
 
     <!-- DASHBOARD SECTION -->
@@ -1831,6 +1851,76 @@
       );
     }
 
+    function updateOneOffUnitLabel() {
+      const select = document.getElementById('oneoff-member-select');
+      const labelEl = document.getElementById('oneoff-amount-label');
+      const btnEl = document.getElementById('oneoff-submit-btn');
+      if (!select || !labelEl || !btnEl) return;
+
+      const memberId = Number(select.value);
+      const member = state.members.find(m => m.id === memberId);
+      if (!member) {
+        labelEl.textContent = 'Tokens / Minutes';
+        btnEl.textContent = 'Award Tokens / Minutes';
+      } else if (member.role === 'kid') {
+        labelEl.textContent = 'Tokens';
+        btnEl.textContent = 'Award Tokens';
+      } else if (member.role === 'teen') {
+        labelEl.textContent = 'Minutes';
+        btnEl.textContent = 'Award Minutes';
+      } else {
+        labelEl.textContent = 'Points';
+        btnEl.textContent = 'Award Points';
+      }
+    }
+
+    function awardOneOffTask() {
+      requireAuthUser();
+      const memberId = Number(document.getElementById('oneoff-member-select').value);
+      const taskName = document.getElementById('oneoff-task-name').value.trim();
+      const amount = parseInt(document.getElementById('oneoff-amount-input').value, 10);
+
+      if (!memberId) return alert("Please select a family member.");
+      if (!taskName) return alert("Please enter a name for the one-off task.");
+      if (Number.isNaN(amount) || amount <= 0) return alert("Please enter a positive number of tokens or minutes.");
+
+      const member = state.members.find(m => m.id === memberId);
+      if (!member) return;
+
+      const unit = currencyMap[member.role] || '';
+      const unitSuffix = unit ? ` ${unit}` : '';
+      const logEntry = {
+        memberName: member.name,
+        role: member.role,
+        type: 'one-off',
+        taskName,
+        pointsDelta: amount,
+        unit
+      };
+
+      member.points = (Number(member.points) || 0) + amount;
+      state.logs = appendLog(state.logs, logEntry);
+
+      document.getElementById('oneoff-task-name').value = '';
+      document.getElementById('oneoff-amount-input').value = '';
+      showToast(member.role, `Awarded +${amount}${unitSuffix} to ${member.name}! ⭐`);
+      localStorage.setItem('familyHubData', JSON.stringify(state));
+      renderAll();
+
+      runFirestoreWrite('One-off task award failed', () =>
+        db.runTransaction(async (tx) => {
+          const snap = await tx.get(familyDocRef);
+          if (!snap.exists) return;
+          const data = snap.data();
+          const members = (data.members || []).map(m =>
+            m.id === memberId ? { ...m, points: (Number(m.points) || 0) + amount } : m
+          );
+          const logs = appendLog(data.logs, logEntry);
+          tx.update(familyDocRef, { members, logs });
+        })
+      );
+    }
+
     function toggleStreakAwardFilter() {
       showOnlyUnclaimedAwards = !showOnlyUnclaimedAwards;
       lastStreakAwardsSignature = '';
@@ -2587,6 +2677,7 @@
         let eventLabel = 'Activity';
         if (entry.type === 'completion') eventLabel = 'Completed';
         else if (entry.type === 'approval') eventLabel = 'Approved';
+        else if (entry.type === 'one-off') eventLabel = 'One-Off Task';
         else if (entry.type === 'bonus') eventLabel = 'Bonus / Adjustment';
         else if (entry.type === 'prize') eventLabel = 'Streak Unlocked';
         else if (entry.type === 'reset') eventLabel = 'System Reset';
@@ -2734,15 +2825,27 @@
         adminUserInput.value = state.adminUsername || 'admin';
       }
 
+      const memberOptionsHtml = `<option value="">Select member...</option>` + state.members.map(m =>
+        `<option value="${m.id}">${m.name}</option>`
+      ).join('');
+
       const bonusSelect = document.getElementById('bonus-member-select');
       if (bonusSelect) {
         const prevVal = bonusSelect.value;
-        bonusSelect.innerHTML = `<option value="">Select member...</option>` + state.members.map(m =>
-          `<option value="${m.id}">${m.name}</option>`
-        ).join('');
+        bonusSelect.innerHTML = memberOptionsHtml;
         if (prevVal && state.members.some(m => String(m.id) === String(prevVal))) {
           bonusSelect.value = prevVal;
         }
+      }
+
+      const oneOffSelect = document.getElementById('oneoff-member-select');
+      if (oneOffSelect) {
+        const prevVal = oneOffSelect.value;
+        oneOffSelect.innerHTML = memberOptionsHtml;
+        if (prevVal && state.members.some(m => String(m.id) === String(prevVal))) {
+          oneOffSelect.value = prevVal;
+        }
+        updateOneOffUnitLabel();
       }
 
       const assigneeList = document.getElementById('t-assignee-list');
