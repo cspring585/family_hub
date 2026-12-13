@@ -234,7 +234,7 @@
       white-space: nowrap;
     }
     .btn-admin-header:hover { background: var(--primary-hover); }
-    .btn-admin-header.unlocked { background: var(--success); }
+    .btn-admin-header.unlocked { background: var(--success); color: #052e2b; }
     .btn-admin-header.unlocked:hover { background: #059669; }
 
     /* ADMIN LEFT SIDEBAR */
@@ -367,8 +367,20 @@
       padding-bottom: 16px;
       border-bottom: 1px solid var(--border);
       margin-bottom: 0;
+      position: sticky;
+      top: calc(var(--header-height) + env(safe-area-inset-top, 0px));
+      z-index: 300;
+      background: var(--surface-card);
     }
     .tasks-header-title { font-size: 1.25rem; font-weight: 700; color: var(--text); letter-spacing: -0.01em; display: flex; align-items: center; gap: 10px; }
+    .section-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    .section-title-row h1 { margin: 0; }
+    .section-shortcuts { display: flex; gap: 8px; flex-wrap: wrap; }
+    .section-shortcuts a { display: inline-flex; align-items: center; min-height: 40px; text-decoration: none; }
+    .admin-maintenance { margin: 0 0 20px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+    .admin-maintenance summary { padding: 12px 14px; color: var(--text-muted); font-size: 0.9rem; font-weight: 700; cursor: pointer; }
+    .admin-maintenance-actions { display: flex; gap: 10px; flex-wrap: wrap; padding: 0 14px 14px; }
+    #task-list-table, #member-directory { scroll-margin-top: calc(var(--header-height) + 18px); }
     .member-tabs {
       display: flex;
       gap: 10px;
@@ -413,13 +425,10 @@
       pointer-events: none;
     }
 
-    /* OVERLAY TASK LIST CARD ON DESKTOP; INLINE ON MOBILE */
+    /* Keep the selected member card in page flow on every screen size. */
     #selected-member-card-slot {
-      position: absolute;
-      top: 84px;
-      left: 32px;
-      right: 32px;
-      z-index: 100;
+      position: static;
+      margin-top: 16px;
       display: none;
       min-height: fit-content;
       overflow: visible;
@@ -432,7 +441,7 @@
       padding: 24px;
       border: 1px solid var(--border);
       border-top: 6px solid var(--primary);
-      box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.25);
+      box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.16);
       min-height: fit-content;
       overflow: visible;
     }
@@ -503,7 +512,7 @@
       border-radius: var(--radius-md);
       transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
-    .btn-check { background: var(--success); color: white; border: none; padding: 10px 18px; font-size: 0.92rem; font-weight: 700; flex-shrink: 0; }
+    .btn-check { background: var(--success); color: #052e2b; border: none; padding: 10px 18px; font-size: 0.92rem; font-weight: 700; flex-shrink: 0; }
     .btn-check:hover { background: #059669; }
     .btn-check:disabled { background: var(--surface); color: var(--text-muted); cursor: default; }
 
@@ -650,6 +659,9 @@
         gap: 12px;
         padding-bottom: 14px;
       }
+      .section-title-row { align-items: stretch; }
+      .section-shortcuts { width: 100%; }
+      .section-shortcuts a { flex: 1; justify-content: center; }
       .member-tabs {
         width: 100%;
         display: grid;
@@ -788,6 +800,7 @@
           <div id="member-tabs-container" class="member-tabs"></div>
         </div>
         <div id="selected-member-card-slot"></div>
+        <p id="task-selection-hint" style="padding:16px 0 4px; color:var(--text-muted);">Choose your name above to see your tasks.</p>
       </div>
 
       <div id="calendar-card-wrapper" class="card">
@@ -836,11 +849,18 @@
     <!-- TASK LIST CONFIGURATION SECTION -->
     <section id="admin-tasks" class="content-section hidden">
       <div class="card">
-        <h1>Task List Configuration</h1>
-        <div style="display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap;">
-          <button type="button" class="btn-outline-danger" onclick="resetAllTaskChecks()">🧪 RESET DAILY SWEEP</button>
-          <button type="button" class="btn-outline-danger" onclick="resetAllTaskGoals()">🎁 RESET STREAK PROGRESS</button>
+        <div class="section-title-row">
+          <h1>Task List Configuration</h1>
+          <div class="section-shortcuts"><a class="btn-outline-primary" href="#task-list-table">View existing tasks ↓</a></div>
         </div>
+        <details class="admin-maintenance">
+          <summary>Maintenance and resets</summary>
+          <div class="admin-maintenance-actions">
+            <button type="button" class="btn-outline-danger" onclick="resetAllTaskChecks()">🧪 Reset Daily Sweep</button>
+            <button type="button" class="btn-outline-danger" onclick="resetAllTaskGoals()">🎁 Reset Streak Progress</button>
+          </div>
+        </details>
+        <h2 style="margin:0 0 14px;">Add a task</h2>
         <div class="admin-form-box">
           <div class="form-group"><label>Task Name</label><input type="text" id="t-name"></div>
           <div class="form-group"><label>Users</label><div id="t-assignee-list" style="display:flex; gap:12px; flex-wrap:wrap; background:var(--input-bg); padding:10px 14px; border-radius:3px; border:1.5px solid var(--input-border); min-height:46px; align-items:center;"></div></div>
@@ -853,7 +873,8 @@
           <div class="form-group" style="grid-column: 1 / -1;"><label>Description</label><input type="text" id="t-desc"></div>
         </div>
         <button type="button" class="btn-outline-primary" style="width:100%; padding:14px;" onclick="addTask()">Save Task</button>
-        <div class="table-scroll" style="margin-top:24px;">
+        <h2 style="margin-top:32px;">Current tasks</h2>
+        <div id="task-list-table" class="table-scroll" style="margin-top:12px;">
           <table><thead><tr><th style="width:30%">Task</th><th style="width:14%">Streak Goal</th><th style="width:16%">Prize</th><th style="width:18%">Logic</th><th style="text-align:right; width:22%">Action</th></tr></thead><tbody id="task-list-body"></tbody></table>
         </div>
       </div>
@@ -862,8 +883,14 @@
     <!-- MEMBERS SECTION -->
     <section id="admin-members" class="content-section hidden">
       <div class="card">
-        <h1>Family Members</h1>
-        <button type="button" class="btn-outline-danger" onclick="clearAllPoints()" style="margin-bottom:20px;">💰 RESET ALL BALANCES</button>
+        <div class="section-title-row">
+          <h1>Family Members</h1>
+          <div class="section-shortcuts"><a class="btn-outline-primary" href="#member-directory">View members ↓</a></div>
+        </div>
+        <details class="admin-maintenance">
+          <summary>Maintenance and resets</summary>
+          <div class="admin-maintenance-actions"><button type="button" class="btn-outline-danger" onclick="clearAllPoints()">💰 Reset all balances</button></div>
+        </details>
         <div class="admin-form-box">
           <div class="form-group"><label>Name</label><input type="text" id="m-name"></div>
           <div class="form-group"><label>Role</label><select id="m-role"><option value="kid">Kid</option><option value="teen">Teen</option><option value="adult">Adult</option></select></div>
@@ -888,7 +915,8 @@
           <button type="button" class="btn-outline-primary" onclick="giveBonusPoints()">Apply Points</button>
         </div>
 
-        <div class="table-scroll">
+        <h2 style="margin-top:28px; margin-bottom:12px;">Current members</h2>
+        <div id="member-directory" class="table-scroll">
           <table><thead><tr><th>Name</th><th>Role</th><th>Points</th><th style="text-align:right">Action</th></tr></thead><tbody id="member-list-body"></tbody></table>
         </div>
       </div>
@@ -2677,7 +2705,17 @@
         cardSlot.innerHTML = '';
         lastCardSignature = '';
         cardSlot.classList.remove('show');
+        const selectionHint = document.getElementById('task-selection-hint');
+        if (selectionHint) {
+          selectionHint.textContent = state.members.length ? 'No members are currently shown on the dashboard.' : 'Add a member to start a task list.';
+          selectionHint.classList.remove('hidden');
+        }
       } else {
+        const selectionHint = document.getElementById('task-selection-hint');
+        if (selectionHint) {
+          selectionHint.textContent = 'Choose your name above to see your tasks.';
+          selectionHint.classList.toggle('hidden', dashboardMembers.some(m => m.id === selectedMemberId));
+        }
         const tabsSignature = JSON.stringify({
           selectedMemberId,
           members: dashboardMembers.map(m => ({ id: m.id, name: m.name, role: m.role, points: m.points, color: m.color }))
@@ -2722,8 +2760,8 @@
                     <h4>${t.name}</h4>
                     <p>${t.desc ? t.desc + ' • ' : ''}<strong>${rewardText}</strong></p>
                     ${info.isDaily && t.goal > 0 ? `
-                      <p style="font-size:0.8rem; color:${cardColor}; font-weight:700; margin-top:6px;">🎁 ${t.prize || 'Streak Prize'}: ${currentGoalStreak}/${t.goal} days</p>
-                      <div class="goal-bar"><div class="goal-fill" style="width:${pct}%; background:${cardColor};"></div></div>
+                      <p style="font-size:0.8rem; color:var(--primary); font-weight:700; margin-top:6px;">🎁 ${t.prize || 'Streak Prize'}: ${currentGoalStreak}/${t.goal} days</p>
+                      <div class="goal-bar"><div class="goal-fill" style="width:${pct}%;"></div></div>
                     ` : ''}
                   </div>
                   <button type="button" class="btn-check" ${isDone ? 'disabled' : ''} onclick="completeTask(${t.id})">${isDone ? '✓ Done' : 'Complete'}</button>
