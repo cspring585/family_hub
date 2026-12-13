@@ -28,6 +28,8 @@ Completing Tasks: Tap Complete next to a task. A confirmation toast will appear 
 Idle Auto-Hide & Midnight Reset: The selected member's task list automatically hides after 2 minutes of inactivity to keep the Dashboard clean, and completed daily tasks reset automatically at midnight.
 
 3. Verification & Rewards (Admin Only)
+Quick Award (One-Off Tasks): Right on ✨ Admin Overview, use the Quick Award: One-Off Task card to select a member, enter the task name, and award tokens or minutes on the spot. Every award is recorded in 📜 Activity.
+
 Approvals: Open ✅ Approvals (or tap the pending counter in the header) to Approve or Reject kid and teen task completions.
 - Approving awards the member's tokens or minutes and updates Daily streak progress.
 - Rejecting returns the task to incomplete so it can be redone.
