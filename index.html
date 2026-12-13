@@ -803,7 +803,7 @@
       <div class="card">
         <h1>Approval Queue</h1>
         <div class="table-scroll">
-          <table><thead><tr><th>Name</th><th>Task</th><th>Val</th><th style="text-align:right">Action</th></tr></thead><tbody id="approval-list-body"></tbody></table>
+          <table><thead><tr><th>Name</th><th>Task</th><th>Completed</th><th>Val</th><th style="text-align:right">Action</th></tr></thead><tbody id="approval-list-body"></tbody></table>
         </div>
       </div>
     </section>
@@ -821,6 +821,7 @@
               <tr>
                 <th>When</th>
                 <th>Member</th>
+                <th>By</th>
                 <th>Event</th>
                 <th>Details</th>
                 <th>Change</th>
@@ -988,6 +989,7 @@
       <div class="form-group" style="margin-bottom:14px;"><label>Role</label><select id="edit-m-role"><option value="kid">Kid</option><option value="teen">Teen</option><option value="adult">Adult</option></select></div>
       <div class="form-group" style="margin-bottom:14px;"><label>Points Balance</label><input type="number" id="edit-m-points"></div>
       <div class="form-group" style="margin-bottom:14px;"><label>Card Color</label><input type="color" id="edit-m-color" style="height:46px; width:100%; padding:2px; cursor:pointer; border-radius:3px; border:1.5px solid var(--input-border); background:var(--input-bg);"></div>
+      <label style="display:flex; align-items:center; gap:10px; margin-bottom:16px; color:var(--text);"><input type="checkbox" id="edit-m-hidden"> Hide this user from the dashboard</label>
       <div class="modal-actions">
         <button type="button" class="btn-outline-danger" onclick="closeModals()">Cancel</button>
         <button type="button" class="btn-outline-primary" onclick="submitMemberEdit()">Save Changes</button>
@@ -1128,6 +1130,7 @@
     let lastApprovalsSignature = '';
     let lastLogsSignature = '';
     let lastStreakAwardsSignature = '';
+    let lastLoggedLoginUid = null;
     const currencyMap = { kid: "tokens", teen: "minutes", adult: "" };
 
     document.getElementById('member-tabs-container').addEventListener('click', (e) => {
@@ -1143,9 +1146,26 @@
       nextLogs.unshift({
         id: Date.now() + Math.floor(Math.random() * 1000),
         timestamp: new Date().toISOString(),
+        actor: currentAuthUser?.displayName || currentAuthUser?.email || 'System',
         ...entry
       });
       return nextLogs.slice(0, 200);
+    }
+
+    function auditLogEntry(action, details = '') {
+      return { memberName: 'Household', role: 'adult', type: 'audit', action, details, pointsDelta: 0, unit: '' };
+    }
+
+    function recordAudit(action, details = '') {
+      state.logs = appendLog(state.logs, auditLogEntry(action, details));
+    }
+
+    function recordLoginIfNeeded() {
+      const uid = currentAuthUser?.uid;
+      if (!uid || uid === lastLoggedLoginUid) return false;
+      lastLoggedLoginUid = uid;
+      recordAudit('Login', currentAuthUser.displayName || currentAuthUser.email || uid);
+      return true;
     }
 
     function formatTimestamp(isoStr) {
@@ -1162,13 +1182,26 @@
 
     function getMemberTasksSorted(tasks, assigneeId) {
       return (Array.isArray(tasks) ? tasks : [])
-        .filter(t => t.assigneeId === assigneeId)
+        .filter(t => assigneeId === undefined ? true : t.assigneeId === assigneeId)
         .sort((a, b) => {
-          const orderA = typeof a.sortOrder === 'number' ? a.sortOrder : Number.MAX_SAFE_INTEGER;
-          const orderB = typeof b.sortOrder === 'number' ? b.sortOrder : Number.MAX_SAFE_INTEGER;
-          if (orderA !== orderB) return orderA - orderB;
-          return (Number(a.id) || 0) - (Number(b.id) || 0);
+          const categoryOrder = (normalizeTaskCategory(a) === 'daily' ? 0 : 1) - (normalizeTaskCategory(b) === 'daily' ? 0 : 1);
+          if (categoryOrder) return categoryOrder;
+          const byName = String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' });
+          return byName || (Number(a.id) || 0) - (Number(b.id) || 0);
         });
+    }
+
+    function getTaskCategoryGroups(tasks) {
+      return ['daily', 'as-needed'].map(category => ({
+        category, label: category === 'daily' ? 'Daily' : 'As Needed',
+        tasks: tasks.filter(task => normalizeTaskCategory(task) === category)
+      })).filter(group => group.tasks.length);
+    }
+
+    function renderDashboardTaskGroups(tasks, renderTask) {
+      return getTaskCategoryGroups(tasks).map(group =>
+        '<section style="margin-bottom:18px;"><h3 style="font-size:0.98rem; margin-bottom:10px; color:var(--text-muted);">' + group.label + '</h3><div class="member-task-grid">' + group.tasks.map(renderTask).join('') + '</div></section>'
+      ).join('');
     }
 
     function normalizeTasksOrder(tasks) {
@@ -1261,7 +1294,8 @@
           const hadLegacyKeys = Boolean(rawData.chores || typeof rawData.choresVisible === 'boolean');
           state = migrateLegacyFields({ ...state, ...rawData });
           localStorage.setItem('familyHubData', JSON.stringify(state));
-          if (hadLegacyKeys) {
+          const loginLogged = recordLoginIfNeeded();
+          if (hadLegacyKeys || loginLogged) {
             saveFullDocument();
             return;
           }
@@ -1272,6 +1306,7 @@
           if (localBackup) {
             state = migrateLegacyFields({ ...state, ...localBackup });
           }
+          recordLoginIfNeeded();
           saveFullDocument();
           checkSiteGate();
         }
@@ -1323,25 +1358,33 @@
       return migrated;
     }
 
-    function updateFields(patchObj) {
+    function updateFields(patchObj, auditAction = null, auditDetails = '') {
       requireAuthUser();
+      const patch = { ...patchObj };
+      if (!Object.prototype.hasOwnProperty.call(patch, 'logs')) {
+        const keys = Object.keys(patch);
+        const action = auditAction || (keys.includes('members') && keys.includes('tasks')
+          ? 'Household members and tasks updated'
+          : keys.includes('members') ? 'Household members updated'
+          : keys.includes('tasks') ? 'Task list updated'
+          : 'Household settings updated');
+        recordAudit(action, auditDetails || keys.join(', '));
+        patch.logs = state.logs;
+      }
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
       pendingLocalWrites++;
-      familyDocRef.update(patchObj)
+      familyDocRef.update(patch)
         .catch((err) => {
-          if (err.code === 'not-found') {
-            return familyDocRef.set(state);
-          }
+          if (err.code === 'not-found') return familyDocRef.set(state);
           console.error("Firebase atomic update error:", err);
         })
-        .finally(() => {
-          pendingLocalWrites = Math.max(0, pendingLocalWrites - 1);
-        });
+        .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
 
-    function saveFullDocument() {
+    function saveFullDocument(auditAction = null, auditDetails = '') {
       requireAuthUser();
+      if (auditAction) recordAudit(auditAction, auditDetails);
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
       pendingLocalWrites++;
@@ -1530,16 +1573,17 @@
       const newMember = { id: Date.now(), name, role, points: 0, color: color || '#0d9488' };
       state.members.push(newMember);
       document.getElementById('m-name').value = '';
-      updateFields({ members: FieldValue.arrayUnion(newMember) });
+      updateFields({ members: FieldValue.arrayUnion(newMember) }, 'User added', name);
     }
 
     function deleteMember(id) {
       requireAuthUser();
       if (!confirm("Delete this member and their tasks?")) return;
+      const removedMember = state.members.find(m => m.id === id);
       state.members = state.members.filter(m => m.id !== id);
       state.tasks = state.tasks.filter(t => t.assigneeId !== id);
       if (selectedMemberId === id) selectedMemberId = null;
-      updateFields({ members: state.members, tasks: state.tasks });
+      updateFields({ members: state.members, tasks: state.tasks }, 'User deleted', removedMember?.name || String(id));
     }
 
     function openEditMember(id) {
@@ -1550,6 +1594,7 @@
       document.getElementById('edit-m-role').value = m.role;
       document.getElementById('edit-m-points').value = m.points;
       document.getElementById('edit-m-color').value = m.color || '#0d9488';
+      document.getElementById('edit-m-hidden').checked = m.hiddenFromDashboard === true;
       document.getElementById('edit-member-modal').style.display = 'flex';
     }
 
@@ -1559,7 +1604,14 @@
       const newRole = document.getElementById('edit-m-role').value;
       const newPoints = Number(document.getElementById('edit-m-points').value) || 0;
       const newColor = document.getElementById('edit-m-color').value;
+      const hiddenFromDashboard = document.getElementById('edit-m-hidden').checked;
       const targetId = editId;
+      const previousMember = state.members.find(x => x.id === targetId);
+      const wasPreviouslyHidden = previousMember?.hiddenFromDashboard === true;
+      const auditAction = wasPreviouslyHidden !== hiddenFromDashboard
+        ? (hiddenFromDashboard ? 'User hidden from dashboard' : 'User shown on dashboard')
+        : 'User updated';
+      const auditDetails = previousMember?.name || newName;
 
       closeModals();
 
@@ -1569,7 +1621,9 @@
         localMember.role = newRole;
         localMember.points = newPoints;
         localMember.color = newColor;
+        localMember.hiddenFromDashboard = hiddenFromDashboard;
       }
+      recordAudit(auditAction, auditDetails);
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
 
@@ -1579,9 +1633,10 @@
         if (!snap.exists) return;
         const data = snap.data();
         const members = (data.members || []).map(m =>
-          m.id === targetId ? { ...m, name: newName, role: newRole, points: newPoints, color: newColor } : m
+          m.id === targetId ? { ...m, name: newName, role: newRole, points: newPoints, color: newColor, hiddenFromDashboard } : m
         );
-        tx.update(familyDocRef, { members });
+        const logs = appendLog(data.logs, auditLogEntry(auditAction, auditDetails));
+        tx.update(familyDocRef, { members, logs });
       }).catch(err => console.error("Member edit transaction failed:", err))
         .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
@@ -1652,6 +1707,7 @@
       state.streakAwards = awardsList.map(a =>
         String(a.id) === String(awardId) ? { ...a, claimed: nextClaimed } : a
       );
+      recordAudit(nextClaimed ? 'Streak reward marked claimed' : 'Streak reward marked unclaimed', target.prize || target.taskName || '');
       lastStreakAwardsSignature = '';
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
@@ -1660,11 +1716,13 @@
       db.runTransaction(async (tx) => {
         const snap = await tx.get(familyDocRef);
         if (!snap.exists) return;
-        const latestAwards = Array.isArray(snap.data().streakAwards) ? snap.data().streakAwards : [];
+        const data = snap.data();
+        const latestAwards = Array.isArray(data.streakAwards) ? data.streakAwards : [];
         const updatedAwards = latestAwards.map(a =>
           String(a.id) === String(awardId) ? { ...a, claimed: nextClaimed } : a
         );
-        tx.update(familyDocRef, { streakAwards: updatedAwards });
+        const logs = appendLog(data.logs, auditLogEntry(nextClaimed ? 'Streak reward marked claimed' : 'Streak reward marked unclaimed', target.prize || target.taskName || ''));
+        tx.update(familyDocRef, { streakAwards: updatedAwards, logs });
       }).catch(err => console.error("Streak award toggle failed:", err))
         .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
@@ -1672,9 +1730,9 @@
     function clearActivityLog() {
       requireAuthUser();
       if (!confirm("Clear the entire Activity Log?")) return;
-      state.logs = [];
+      state.logs = appendLog([], auditLogEntry('Activity log cleared', 'Previous activity entries were cleared.'));
       lastLogsSignature = '';
-      updateFields({ logs: [] });
+      updateFields({ logs: state.logs });
     }
 
     function clearAllPoints() {
@@ -1761,7 +1819,7 @@
       document.getElementById('t-desc').value = '';
       document.querySelectorAll('.t-assignee-cb').forEach(cb => cb.checked = false);
 
-      updateFields({ tasks: FieldValue.arrayUnion(...createdTasks) });
+      updateFields({ tasks: FieldValue.arrayUnion(...createdTasks) }, 'Task added', name + ' (' + (taskType === 'daily' ? 'Daily' : 'As Needed') + ')');
     }
 
     function deleteTask(id) {
@@ -1769,10 +1827,11 @@
       if (!confirm("Delete this task?")) return;
       const targetTask = state.tasks.find(t => t.id === id);
       state.tasks = state.tasks.filter(t => t.id !== id);
+      const taskName = targetTask?.name || String(id);
       if (targetTask) {
-        updateFields({ tasks: FieldValue.arrayRemove(targetTask) });
+        updateFields({ tasks: FieldValue.arrayRemove(targetTask) }, 'Task deleted', taskName);
       } else {
-        updateFields({ tasks: state.tasks });
+        updateFields({ tasks: state.tasks }, 'Task deleted', taskName);
       }
     }
 
@@ -1873,7 +1932,9 @@
       closeModals();
 
       const localTask = state.tasks.find(x => x.id === targetId);
+      const auditDetails = localTask ? localTask.name + ' → ' + updatedFields.name : updatedFields.name;
       if (localTask) Object.assign(localTask, updatedFields);
+      recordAudit('Task updated', auditDetails);
       localStorage.setItem('familyHubData', JSON.stringify(state));
       renderAll();
 
@@ -1881,10 +1942,12 @@
       db.runTransaction(async (tx) => {
         const snap = await tx.get(familyDocRef);
         if (!snap.exists) return;
-        const tasks = (snap.data().tasks || []).map(t =>
+        const data = snap.data();
+        const tasks = (data.tasks || []).map(t =>
           t.id === targetId ? { ...t, ...updatedFields } : t
         );
-        tx.update(familyDocRef, { tasks });
+        const logs = appendLog(data.logs, auditLogEntry('Task updated', auditDetails));
+        tx.update(familyDocRef, { tasks, logs });
       }).catch(err => console.error("Task edit transaction failed:", err))
         .finally(() => { pendingLocalWrites = Math.max(0, pendingLocalWrites - 1); });
     }
@@ -1979,6 +2042,9 @@
       task.prevStreak = task.streak || 0;
       task.streak = info.effectiveStreak;
       task.prevLastCompleted = task.lastCompleted || null;
+      task.prevCompletedAt = task.completedAt || null;
+      const completionTimestamp = new Date().toISOString();
+      task.completedAt = completionTimestamp;
       task.lastCompleted = today;
 
       let newApproval = null;
@@ -2024,6 +2090,10 @@
           }
         }
       } else {
+        state.logs = appendLog(state.logs, {
+          memberName: member.name, role: member.role, type: 'completion',
+          taskName: task.name, pointsDelta: info.earned, unit: currencyMap[member.role] || ''
+        });
         newApproval = {
           id: Date.now() + Math.floor(Math.random() * 10000),
           memberId: member.id,
@@ -2032,6 +2102,7 @@
           taskId: task.id,
           taskName: task.name,
           points: info.earned,
+          completedAt: completionTimestamp,
           wasConsecutive: info.isDaily && info.activeStreak > 0
         };
         state.approvals.push(newApproval);
@@ -2093,6 +2164,8 @@
             prevStreak: t.streak || 0,
             streak: serverInfo.effectiveStreak,
             prevLastCompleted: t.lastCompleted || null,
+            prevCompletedAt: t.completedAt || null,
+            completedAt: completionTimestamp,
             lastCompleted: today,
             goalStreak: nextGoalStreak
           };
@@ -2117,8 +2190,13 @@
             streakAwards: updatedAwards
           });
         } else {
+          updatedLogs = appendLog(updatedLogs, {
+            memberName: member.name, role: member.role, type: 'completion',
+            taskName: serverTask.name, pointsDelta: serverInfo.earned, unit: currencyMap[member.role] || ''
+          });
           tx.update(familyDocRef, {
             tasks: updatedTasks,
+            logs: updatedLogs,
             approvals: FieldValue.arrayUnion({
               ...newApproval,
               points: serverInfo.earned,
@@ -2185,8 +2263,10 @@
           }
         }
       } else {
+        recordAudit('Task completion rejected', (member ? member.name : app.memberName) + ': ' + (task ? task.name : (app.taskName || app.choreName)));
         if (task) {
           task.lastCompleted = task.prevLastCompleted || null;
+          task.completedAt = task.prevCompletedAt || null;
           if (task.prevStreak !== undefined) {
             task.streak = task.prevStreak;
           }
@@ -2267,11 +2347,13 @@
             return { ...t, goalStreak: nextGoalStreak };
           });
         } else {
+          updatedLogs = appendLog(updatedLogs, auditLogEntry('Task completion rejected', serverApp.memberName + ': ' + (serverApp.taskName || serverApp.choreName)));
           updatedTasks = updatedTasks.map(t => {
             if (t.id !== srvTaskId) return t;
             return {
               ...t,
               lastCompleted: t.prevLastCompleted || null,
+              completedAt: t.prevCompletedAt || null,
               streak: t.prevStreak !== undefined ? t.prevStreak : (t.streak || 0)
             };
           });
@@ -2357,7 +2439,7 @@
         try {
           const imported = JSON.parse(e.target.result);
           state = migrateLegacyFields({ ...state, ...imported });
-          saveFullDocument();
+          saveFullDocument('Household data restored', 'Imported a backup file.');
           alert("Hub data restored successfully!");
         } catch (err) {
           alert("Invalid backup file.");
@@ -2379,11 +2461,9 @@
     /* -------------------------------------------------------------------------
        UI RENDERING ENGINE
     ------------------------------------------------------------------------- */
-    function renderTaskRow(t, indexInGroup, groupLength) {
+    function renderTaskRow(t) {
       const logicLabel = t.type === 'dynamic' ? `D:${t.dynamic.min} to ${t.dynamic.max}` : `S:${t.points}`;
       const scheduleBadge = normalizeTaskCategory(t) === 'as-needed' ? ' • As Needed' : '';
-      const isFirst = indexInGroup === 0;
-      const isLast = indexInGroup >= groupLength - 1;
       return `
         <tr>
           <td><strong>${t.name}</strong><span style="font-size:0.78rem; color:var(--text-muted); margin-left:6px;">${scheduleBadge}</span>${t.desc ? `<div style="font-size:0.85rem; color:var(--text-muted); margin-top:2px;">${t.desc}</div>` : ''}</td>
@@ -2391,15 +2471,12 @@
           <td>${t.prize || 'None'}</td>
           <td>${logicLabel}</td>
           <td style="text-align:right; white-space:nowrap;">
-            <button type="button" class="btn-move" ${isFirst ? 'disabled' : ''} onclick="moveTaskOrder(${t.id}, 'up')" title="Move Up">↑</button>
-            <button type="button" class="btn-move" ${isLast ? 'disabled' : ''} onclick="moveTaskOrder(${t.id}, 'down')" title="Move Down">↓</button>
             <button type="button" class="btn-outline-primary" style="padding:6px 12px; font-size:0.85rem;" onclick="openEditTask(${t.id})">Edit</button>
             <button type="button" class="btn-outline-danger" style="padding:6px 12px; font-size:0.85rem;" onclick="deleteTask(${t.id})">X</button>
           </td>
         </tr>
       `;
     }
-
     function renderLogsSection() {
       const tbody = document.getElementById('activity-log-body');
       if (!tbody) return;
@@ -2409,7 +2486,7 @@
       lastLogsSignature = sig;
 
       if (logs.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No activity logged yet.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">No activity logged yet.</td></tr>`;
         return;
       }
 
@@ -2420,10 +2497,11 @@
         else if (entry.type === 'bonus') eventLabel = 'Bonus / Adjustment';
         else if (entry.type === 'prize') eventLabel = 'Streak Unlocked';
         else if (entry.type === 'reset') eventLabel = 'System Reset';
+        else if (entry.type === 'audit') eventLabel = entry.action || 'Household update';
 
-        const details = entry.prize
+        const details = entry.details || (entry.prize
           ? `${entry.taskName || ''} • Prize: ${entry.prize}`
-          : (entry.taskName || '');
+          : (entry.taskName || ''));
 
         const delta = Number(entry.pointsDelta) || 0;
         const changeText = delta === 0
@@ -2434,6 +2512,7 @@
           <tr>
             <td style="white-space:nowrap; color:var(--text-muted);">${formatTimestamp(entry.timestamp)}</td>
             <td><strong>${entry.memberName || 'System'}</strong></td>
+            <td>${entry.actor || '—'}</td>
             <td>${eventLabel}</td>
             <td>${details}</td>
             <td style="font-weight:700;">${changeText}</td>
@@ -2589,8 +2668,10 @@
 
       const tabsContainer = document.getElementById('member-tabs-container');
       const cardSlot = document.getElementById('selected-member-card-slot');
+      const dashboardMembers = state.members.filter(m => m.hiddenFromDashboard !== true);
+      if (!dashboardMembers.some(m => m.id === selectedMemberId)) selectedMemberId = null;
 
-      if (state.members.length === 0) {
+      if (dashboardMembers.length === 0) {
         tabsContainer.innerHTML = '';
         lastTabsSignature = '';
         cardSlot.innerHTML = '';
@@ -2599,12 +2680,12 @@
       } else {
         const tabsSignature = JSON.stringify({
           selectedMemberId,
-          members: state.members.map(m => ({ id: m.id, name: m.name, role: m.role, points: m.points, color: m.color }))
+          members: dashboardMembers.map(m => ({ id: m.id, name: m.name, role: m.role, points: m.points, color: m.color }))
         });
 
         if (tabsSignature !== lastTabsSignature) {
           lastTabsSignature = tabsSignature;
-          tabsContainer.innerHTML = state.members.map(m => {
+          tabsContainer.innerHTML = dashboardMembers.map(m => {
             const isActive = m.id === selectedMemberId;
             const unit = currencyMap[m.role] || '';
             const pointsBadge = m.role !== 'adult' ? ` <span class="member-tab-badge">${m.points} ${unit}</span>` : '';
@@ -2617,7 +2698,7 @@
           }).join('');
         }
 
-        const activeMember = state.members.find(m => m.id === selectedMemberId);
+        const activeMember = dashboardMembers.find(m => m.id === selectedMemberId);
         if (activeMember) {
           const memberTasks = getMemberTasksSorted(state.tasks, activeMember.id);
           const cardSignature = JSON.stringify({ today, activeMember, memberTasks });
@@ -2627,7 +2708,7 @@
             const unit = currencyMap[activeMember.role] || '';
             const cardColor = activeMember.color || '#0d9488';
 
-            const tasksHtml = memberTasks.length ? `<div class="member-task-grid">${memberTasks.map(t => {
+            const renderDashboardTask = (t) => {
               const isDone = t.lastCompleted === today;
               const info = getStreakAndRewardInfo(t);
               const currentGoalStreak = info.activeStreak > 0 ? (t.goalStreak || 0) : 0;
@@ -2635,7 +2716,6 @@
               const streakLabel = info.isDaily && info.activeStreak > 0 ? ` • 🔥 ${info.activeStreak}d streak` : '';
               const scheduleLabel = !info.isDaily ? ' • As Needed' : '';
               const rewardText = `${info.earned} ${unit}${streakLabel}${scheduleLabel}`;
-
               return `
                 <div class="task-item ${isDone ? 'completed' : ''}">
                   <div class="task-info" style="flex:1; padding-right:14px;">
@@ -2649,7 +2729,10 @@
                   <button type="button" class="btn-check" ${isDone ? 'disabled' : ''} onclick="completeTask(${t.id})">${isDone ? '✓ Done' : 'Complete'}</button>
                 </div>
               `;
-            }).join('')}</div>` : `<p style="color:var(--text-muted); font-size:0.95rem; padding:12px 0;">No tasks assigned to ${activeMember.name}.</p>`;
+            };
+            const tasksHtml = memberTasks.length
+              ? renderDashboardTaskGroups(memberTasks, renderDashboardTask)
+              : `<p style="color:var(--text-muted); font-size:0.95rem; padding:12px 0;">No tasks assigned to ${activeMember.name}.</p>`;
 
             cardSlot.innerHTML = `
               <div class="user-card" style="border-top-color: ${cardColor};">
@@ -2692,34 +2775,22 @@
       if (tasksTableSignature !== lastTasksTableSignature) {
         lastTasksTableSignature = tasksTableSignature;
         let groupedTasksHtml = '';
+        const categoryRows = (tasks) => getTaskCategoryGroups(tasks).map(group =>
+          `<tr class="group-header"><td colspan="5" style="padding-left:32px;">${group.label}<span class="group-badge">${group.tasks.length}</span></td></tr>${group.tasks.map(renderTaskRow).join('')}`
+        ).join('');
         state.members.forEach(m => {
           const memberTasks = getMemberTasksSorted(state.tasks, m.id);
           const mColor = m.color || '#0d9488';
-          groupedTasksHtml += `
-            <tr class="group-header" style="background: ${mColor}12; border-top: 2px solid ${mColor}35; border-bottom: 1px solid ${mColor}35;">
-              <td colspan="5" style="color:var(--text);">${m.name.trim()}<span class="group-badge">${memberTasks.length} ${memberTasks.length === 1 ? 'task' : 'tasks'}</span></td>
-            </tr>
-          `;
-          if (memberTasks.length) {
-            groupedTasksHtml += memberTasks.map((t, idx) => renderTaskRow(t, idx, memberTasks.length)).join('');
-          } else {
-            groupedTasksHtml += `<tr><td colspan="5" style="color:var(--text-muted); font-size:0.9rem; padding-left:24px;">No tasks assigned.</td></tr>`;
-          }
+          groupedTasksHtml += `<tr class="group-header" style="background: ${mColor}12; border-top: 2px solid ${mColor}35; border-bottom: 1px solid ${mColor}35;"><td colspan="5" style="color:var(--text);">${m.name.trim()}<span class="group-badge">${memberTasks.length} ${memberTasks.length === 1 ? 'task' : 'tasks'}</span></td></tr>`;
+          groupedTasksHtml += memberTasks.length ? categoryRows(memberTasks) : `<tr><td colspan="5" style="color:var(--text-muted); font-size:0.9rem; padding-left:24px;">No tasks assigned.</td></tr>`;
         });
-
         const memberIds = new Set(state.members.map(m => m.id));
-        const unassignedTasks = state.tasks.filter(t => !memberIds.has(t.assigneeId));
+        const unassignedTasks = getMemberTasksSorted(state.tasks.filter(t => !memberIds.has(t.assigneeId)), undefined);
         if (unassignedTasks.length) {
-          groupedTasksHtml += `
-            <tr class="group-header" style="background: rgba(100,100,100,0.1);">
-              <td colspan="5">Unassigned<span class="group-badge">${unassignedTasks.length}</span></td>
-            </tr>
-          ` + unassignedTasks.map((t, idx) => renderTaskRow(t, idx, unassignedTasks.length)).join('');
+          groupedTasksHtml += `<tr class="group-header" style="background: rgba(100,100,100,0.1);"><td colspan="5">Unassigned<span class="group-badge">${unassignedTasks.length}</span></td></tr>` + categoryRows(unassignedTasks);
         }
-
         document.getElementById('task-list-body').innerHTML = groupedTasksHtml || `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No tasks configured yet.</td></tr>`;
       }
-
       const waitingCount = state.approvals.length;
       document.getElementById('badge-count').innerText = waitingCount;
       document.getElementById('header-approval-count').innerText = waitingCount;
@@ -2732,13 +2803,14 @@
           <tr>
             <td><strong>${a.memberName}</strong></td>
             <td>${a.taskName || a.choreName}</td>
+            <td style="white-space:nowrap; color:var(--text-muted);">${formatTimestamp(a.completedAt || a.timestamp) || '—'}</td>
             <td>+${a.points}</td>
             <td style="text-align:right;">
               <button type="button" class="btn-check" style="padding:8px 14px; font-size:0.88rem;" onclick="handleApproval(${a.id}, true)">Approve</button>
               <button type="button" class="btn-outline-danger" style="padding:6px 12px; font-size:0.88rem;" onclick="handleApproval(${a.id}, false)">Reject</button>
             </td>
           </tr>
-        `).join('') : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">No pending approvals.</td></tr>`;
+        `).join('') : `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No pending approvals.</td></tr>`;
       }
 
       renderLogsSection();
