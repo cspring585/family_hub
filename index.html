@@ -2339,10 +2339,13 @@
         if (hasTimerEntry) delete nextTimers[timerKey];
         const durationLabel = validDurationSeconds ? formatDurationSummary(validDurationSeconds) : null;
 
+        const targetDurationMinutes = Math.max(0, Number(task.durationMinutes) || 0);
         const info = getStreakAndRewardInfo(task);
         const isAdult = member.role === 'adult';
         if (isLocal) toastRole = member.role;
-        const loggedTaskName = durationLabel ? `${task.name} (⏱ ${durationLabel})` : task.name;
+        const loggedTaskName = durationLabel
+          ? `${task.name} (⏱ ${durationLabel}${targetDurationMinutes > 0 ? ` / ${targetDurationMinutes}m` : ''})`
+          : task.name;
 
         let updatedLogs = appendLog(doc.logs, {
           memberName: member.name,
@@ -2424,6 +2427,7 @@
           points: info.earned,
           completedAt: completionTimestamp,
           wasConsecutive: info.isDaily && info.activeStreak > 0,
+          ...(targetDurationMinutes > 0 ? { targetDurationMinutes } : {}),
           ...(validDurationSeconds ? { durationSeconds: validDurationSeconds, durationLabel } : {})
         };
         return {
@@ -3127,12 +3131,29 @@
       document.getElementById('header-approval-count').innerText = waitingCount;
       document.getElementById('header-approval-flag').classList.toggle('hidden', waitingCount === 0);
 
-      const approvalsSignature = JSON.stringify(state.approvals);
+      const approvalsSignature = JSON.stringify({
+        approvals: state.approvals,
+        taskDurations: state.tasks.map(t => ({ id: t.id, durationMinutes: Number(t.durationMinutes) || 0 }))
+      });
       if (approvalsSignature !== lastApprovalsSignature) {
         lastApprovalsSignature = approvalsSignature;
         document.getElementById('approval-list-body').innerHTML = waitingCount ? state.approvals.map(a => {
           const appId = Number(a.id) || 0;
-          const durationNote = a.durationLabel ? ` <span style="font-size:0.82rem; color:var(--text-muted);">• ⏱ ${escapeHtml(a.durationLabel)}</span>` : '';
+          const matchedTask = state.tasks.find(t => t.id === a.taskId);
+          const requiredMinutes = Math.max(0, Number(a.targetDurationMinutes ?? matchedTask?.durationMinutes) || 0);
+          const actualSeconds = Number(a.durationSeconds) || 0;
+          const actualLabel = a.durationLabel || (actualSeconds > 0 ? formatDurationSummary(actualSeconds) : '');
+          let durationNote = '';
+          if (actualLabel && requiredMinutes > 0) {
+            const metTarget = actualSeconds >= requiredMinutes * 60;
+            const pillClass = metTarget ? 'claimed' : 'unclaimed';
+            const prefix = metTarget ? '✓' : '⏱';
+            durationNote = ` <span class="status-pill ${pillClass}" style="margin-left:6px;">${prefix} ${escapeHtml(actualLabel)} / ${requiredMinutes}m required</span>`;
+          } else if (actualLabel) {
+            durationNote = ` <span class="status-pill unclaimed" style="margin-left:6px;">⏱ ${escapeHtml(actualLabel)}</span>`;
+          } else if (requiredMinutes > 0) {
+            durationNote = ` <span class="status-pill unclaimed" style="margin-left:6px;">⏱ 0m / ${requiredMinutes}m required</span>`;
+          }
           return `
           <tr>
             <td><strong>${escapeHtml(a.memberName)}</strong></td>
