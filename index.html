@@ -197,6 +197,54 @@
     }
     .weather-pill:hover { border-color: var(--primary); }
     .weather-pill-sub { color: var(--text-muted); font-weight: 600; font-size: 0.8rem; }
+    .weather-wrap { position: relative; display: inline-flex; align-items: center; }
+    .weather-hourly-popover {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: 280px;
+      max-width: calc(100vw - 24px);
+      background: var(--surface-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
+      padding: 12px 14px;
+      z-index: 2500;
+    }
+    .weather-hourly-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .weather-hourly-list {
+      max-height: 280px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .weather-hourly-row {
+      display: grid;
+      grid-template-columns: 58px 28px 1fr auto;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 6px;
+      border-radius: var(--radius-sm);
+      font-size: 0.84rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .weather-hourly-row:nth-child(odd) { background: var(--surface); }
+    .weather-hourly-time { color: var(--text-muted); font-weight: 600; }
+    .weather-hourly-temp { font-weight: 700; color: var(--text); }
+    .weather-hourly-rain { font-weight: 700; color: var(--text-muted); font-size: 0.8rem; }
+    .weather-hourly-rain.likely { color: var(--primary); }
 
     .btn-theme-toggle {
       background: var(--surface);
@@ -856,7 +904,10 @@
         <span id="header-brand-title" class="brand-title">Family Hub</span>
       </div>
       <div class="topbar-right">
-        <button type="button" id="weather-pill" class="weather-pill hidden" onclick="toggleWeatherMode()" title="Tap to switch between Temperature and Precipitation"></button>
+        <div class="weather-wrap" id="weather-wrap">
+          <button type="button" id="weather-pill" class="weather-pill hidden" onclick="toggleWeatherMode()" title="Tap to switch between Temperature, Rain, and Hourly Forecast"></button>
+          <div id="weather-hourly-popover" class="weather-hourly-popover hidden"></div>
+        </div>
         <div id="clock"></div>
         <button type="button" id="header-approval-flag" class="approval-flag hidden" onclick="handleApprovalFlagClick()">
           🔔 <span id="header-approval-count">0</span> Waiting
@@ -2617,31 +2668,52 @@
       }
 
       const times = Array.isArray(forecast?.hourly?.time) ? forecast.hourly.time : [];
+      const temps = Array.isArray(forecast?.hourly?.temperature_2m) ? forecast.hourly.temperature_2m : [];
+      const codes = Array.isArray(forecast?.hourly?.weather_code) ? forecast.hourly.weather_code : [];
       const probs = Array.isArray(forecast?.hourly?.precipitation_probability) ? forecast.hourly.precipitation_probability : [];
-      const nowHour = nowDate.getHours();
+
+      const pad2 = (n) => String(n).padStart(2, '0');
+      const todayPrefix = `${nowDate.getFullYear()}-${pad2(nowDate.getMonth() + 1)}-${pad2(nowDate.getDate())}`;
+      const currentHourKey = `${todayPrefix}T${pad2(nowDate.getHours())}:00`;
 
       let peakProb = -1;
       let peakTime = '';
       for (let i = 0; i < times.length && i < probs.length; i++) {
-        const hourStr = String(times[i] || '').split('T')[1] || '';
-        const h = parseInt(hourStr.split(':')[0], 10);
+        const tStr = String(times[i] || '');
+        if (!tStr.startsWith(todayPrefix)) continue;
         const p = Number(probs[i]) || 0;
-        if (!Number.isNaN(h) && h >= nowHour && p > peakProb) {
+        if (tStr >= currentHourKey && p > peakProb) {
           peakProb = p;
-          peakTime = formatWeatherHour(times[i]);
+          peakTime = formatWeatherHour(tStr);
         }
       }
       if (peakProb < 0) {
         for (let i = 0; i < times.length && i < probs.length; i++) {
+          const tStr = String(times[i] || '');
+          if (!tStr.startsWith(todayPrefix)) continue;
           const p = Number(probs[i]) || 0;
           if (p > peakProb) {
             peakProb = p;
-            peakTime = formatWeatherHour(times[i]);
+            peakTime = formatWeatherHour(tStr);
           }
         }
       }
       if (peakProb < 0) {
         peakProb = Math.round(Number(forecast?.daily?.precipitation_probability_max?.[0]) || 0);
+      }
+
+      const hourly = [];
+      for (let i = 0; i < times.length && hourly.length < 12; i++) {
+        const tStr = String(times[i] || '');
+        if (!tStr || tStr < currentHourKey) continue;
+        const hTemp = Math.round(Number(temps[i]));
+        if (Number.isNaN(hTemp)) continue;
+        hourly.push({
+          time: formatWeatherHour(tStr),
+          temp: hTemp,
+          icon: getWeatherIcon(codes[i]),
+          rainChance: Math.max(0, Math.min(100, Math.round(Number(probs[i]) || 0)))
+        });
       }
 
       return {
@@ -2650,23 +2722,35 @@
         lowTemp,
         icon: getWeatherIcon(forecast?.current?.weather_code),
         rainChance: Math.max(0, Math.min(100, Math.round(peakProb))),
-        rainTime: peakTime
+        rainTime: peakTime,
+        hourly
       };
+    }
+
+    function closeWeatherHourlyPopover() {
+      if (weatherViewMode === 'hourly') {
+        weatherViewMode = 'temp';
+        localStorage.setItem('familyHubWeatherMode', weatherViewMode);
+        renderWeatherPill();
+      }
     }
 
     function renderWeatherPill() {
       const pill = document.getElementById('weather-pill');
+      const popover = document.getElementById('weather-hourly-popover');
       if (!pill) return;
       const loc = state.weatherLocation;
       if (!loc || typeof loc.latitude !== 'number' || typeof loc.longitude !== 'number') {
         pill.classList.add('hidden');
         pill.innerHTML = '';
+        if (popover) popover.classList.add('hidden');
         return;
       }
 
       pill.classList.remove('hidden');
       if (!weatherData) {
         pill.innerHTML = `<span>⛅</span><span>--°F</span>`;
+        if (popover) popover.classList.add('hidden');
         return;
       }
 
@@ -2676,18 +2760,59 @@
           ? `· ~${escapeHtml(weatherData.rainTime)}`
           : 'today';
         pill.innerHTML = `<span>🌧️ ${weatherData.rainChance}% rain</span><span class="weather-pill-sub">${whenText}</span>`;
-        pill.title = `${locLabel}Chance of rain: ${weatherData.rainChance}%${weatherData.rainTime ? ' around ' + weatherData.rainTime : ''}. Tap for temperature.`;
+        pill.title = `${locLabel}Chance of rain: ${weatherData.rainChance}%${weatherData.rainTime ? ' around ' + weatherData.rainTime : ''}. Tap for hourly forecast.`;
+        if (popover) popover.classList.add('hidden');
+      } else if (weatherViewMode === 'hourly') {
+        pill.innerHTML = `<span>🕒 Hourly</span><span class="weather-pill-sub">· ${weatherData.currentTemp}°F ▾</span>`;
+        pill.title = `${locLabel}Hourly forecast. Tap to return to temperature.`;
+        if (popover) {
+          const rows = Array.isArray(weatherData.hourly) && weatherData.hourly.length
+            ? weatherData.hourly.map(h => `
+                <div class="weather-hourly-row">
+                  <span class="weather-hourly-time">${escapeHtml(h.time)}</span>
+                  <span>${h.icon}</span>
+                  <span class="weather-hourly-temp">${h.temp}°F</span>
+                  <span class="weather-hourly-rain ${h.rainChance >= 30 ? 'likely' : ''}">💧 ${h.rainChance}%</span>
+                </div>
+              `).join('')
+            : `<div style="color:var(--text-muted); font-size:0.84rem; padding:8px 0;">Hourly forecast unavailable.</div>`;
+          popover.innerHTML = `
+            <div class="weather-hourly-header">
+              <span>${escapeHtml(loc.label || 'Hourly Forecast')}</span>
+              <button type="button" onclick="closeWeatherHourlyPopover()" style="background:none; border:none; color:var(--text-muted); font-size:0.95rem; padding:2px 6px;" title="Close">✕</button>
+            </div>
+            <div class="weather-hourly-list">${rows}</div>
+          `;
+          popover.classList.remove('hidden');
+        }
       } else {
         pill.innerHTML = `<span>${weatherData.icon} ${weatherData.currentTemp}°F</span><span class="weather-pill-sub">· H:${weatherData.highTemp}° L:${weatherData.lowTemp}°</span>`;
         pill.title = `${locLabel}${weatherData.currentTemp}°F (High ${weatherData.highTemp}° / Low ${weatherData.lowTemp}°). Tap for rain chance.`;
+        if (popover) popover.classList.add('hidden');
       }
     }
 
     function toggleWeatherMode() {
-      weatherViewMode = weatherViewMode === 'rain' ? 'temp' : 'rain';
-      localStorage.setItem('familyHubWeatherMode', weatherViewMode);
+      if (weatherViewMode === 'temp') weatherViewMode = 'rain';
+      else if (weatherViewMode === 'rain') weatherViewMode = 'hourly';
+      else weatherViewMode = 'temp';
+      localStorage.setItem('familyHubWeatherMode', weatherViewMode === 'hourly' ? 'temp' : weatherViewMode);
       renderWeatherPill();
     }
+
+    document.addEventListener('click', (e) => {
+      if (weatherViewMode !== 'hourly') return;
+      const wrap = document.getElementById('weather-wrap');
+      if (wrap && !wrap.contains(e.target)) {
+        closeWeatherHourlyPopover();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && weatherViewMode === 'hourly') {
+        closeWeatherHourlyPopover();
+      }
+    });
 
     async function refreshWeatherIfNeeded(force = false) {
       const loc = state.weatherLocation;
@@ -2705,7 +2830,7 @@
         weatherData = null;
         try {
           const cached = JSON.parse(localStorage.getItem(WEATHER_CACHE_KEY) || 'null');
-          if (cached && cached.locKey === locKey && cached.summary && (Date.now() - cached.fetchedAt) < WEATHER_REFRESH_MS) {
+          if (cached && cached.locKey === locKey && cached.summary && Array.isArray(cached.summary.hourly) && (Date.now() - cached.fetchedAt) < WEATHER_REFRESH_MS) {
             weatherData = cached.summary;
             lastWeatherFetchAt = cached.fetchedAt;
           }
@@ -2722,7 +2847,7 @@
 
       weatherFetchInFlight = true;
       try {
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(loc.latitude)}&longitude=${encodeURIComponent(loc.longitude)}&current=temperature_2m,weather_code&hourly=precipitation_probability&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&temperature_unit=fahrenheit&timezone=auto&forecast_days=1`;
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(loc.latitude)}&longitude=${encodeURIComponent(loc.longitude)}&current=temperature_2m,weather_code&hourly=temperature_2m,weather_code,precipitation_probability&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&temperature_unit=fahrenheit&timezone=auto&forecast_days=2`;
         const resp = await fetch(url);
         if (!resp.ok) throw new Error(`Weather HTTP ${resp.status}`);
         const json = await resp.json();
