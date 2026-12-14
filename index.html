@@ -1052,10 +1052,6 @@
               <div class="form-group"><label>Admin Password</label><input type="password" id="change-pass-input" placeholder="New Admin Password"></div>
               <button type="button" class="btn-outline-primary" onclick="updateAdminCredentials()">Update Admin Login</button>
             </div>
-            <div class="admin-form-box">
-              <div class="form-group" style="grid-column: 1 / -1;"><label>Website Entry Password</label><input type="password" id="change-site-pass-input" placeholder="New Site Password"></div>
-              <button type="button" class="btn-outline-primary" onclick="updateSitePassword()">Update Site Password</button>
-            </div>
           </div>
         </details>
         <details class="admin-maintenance">
@@ -1227,8 +1223,6 @@
       showCalendar: true,
       adminUsername: "admin",
       adminPasscode: "1234",
-      sitePassword: "family2026",
-      tasksVisible: true,
       calVisible: true
     };
 
@@ -1423,7 +1417,12 @@
 
         if (doc.exists) {
           const rawData = doc.data();
-          const hadLegacyKeys = Boolean(rawData.chores || typeof rawData.choresVisible === 'boolean');
+          const hadLegacyKeys = Boolean(
+            rawData.chores ||
+            typeof rawData.choresVisible === 'boolean' ||
+            typeof rawData.tasksVisible === 'boolean' ||
+            Object.prototype.hasOwnProperty.call(rawData, 'sitePassword')
+          );
           state = migrateLegacyFields({ ...state, ...rawData });
           localStorage.setItem('familyHubData', JSON.stringify(state));
           const loginLogged = recordLoginIfNeeded();
@@ -1485,10 +1484,9 @@
         migrated.tasks = migrated.chores;
       }
       delete migrated.chores;
-      if (typeof migrated.choresVisible === 'boolean' && typeof migrated.tasksVisible !== 'boolean') {
-        migrated.tasksVisible = migrated.choresVisible;
-      }
       delete migrated.choresVisible;
+      delete migrated.tasksVisible;
+      delete migrated.sitePassword;
       if (!Array.isArray(migrated.logs)) migrated.logs = [];
       if (!Array.isArray(migrated.streakAwards)) migrated.streakAwards = [];
       if (Array.isArray(migrated.tasks)) {
@@ -1498,10 +1496,10 @@
         }));
       }
       if (Array.isArray(migrated.approvals)) {
-        migrated.approvals = migrated.approvals.map(a => ({
-          ...a,
-          taskId: a.taskId ?? a.choreId,
-          taskName: a.taskName ?? a.choreName
+        migrated.approvals = migrated.approvals.map(({ choreId, choreName, ...rest }) => ({
+          ...rest,
+          taskId: rest.taskId ?? choreId,
+          taskName: rest.taskName ?? choreName
         }));
       }
       return migrated;
@@ -2130,7 +2128,7 @@
         if (!member) return null;
 
         const alreadyPending = (doc.approvals || []).some(
-          a => (a.taskId ?? a.choreId) === taskId && a.memberId === member.id
+          a => a.taskId === taskId && a.memberId === member.id
         );
         if (task.lastCompleted === today || alreadyPending) return null;
 
@@ -2235,7 +2233,7 @@
         const app = approvals.find(a => a.id === appId);
         if (!app) return null;
 
-        const targetTaskId = app.taskId ?? app.choreId;
+        const targetTaskId = app.taskId;
         let updatedMembers = doc.members || [];
         let updatedTasks = doc.tasks || [];
         let updatedLogs = Array.isArray(doc.logs) ? [...doc.logs] : [];
@@ -2254,7 +2252,7 @@
             memberName: mName,
             role: mRole,
             type: 'approval',
-            taskName: task ? task.name : (app.taskName || app.choreName),
+            taskName: task ? task.name : app.taskName,
             pointsDelta: Number(app.points) || 0,
             unit: currencyMap[mRole] || ''
           });
@@ -2303,7 +2301,7 @@
           const task = updatedTasks.find(t => t.id === targetTaskId);
           updatedLogs = appendLog(updatedLogs, auditLogEntry(
             'Task completion rejected',
-            (member ? member.name : app.memberName) + ': ' + (task ? task.name : (app.taskName || app.choreName))
+            (member ? member.name : app.memberName) + ': ' + (task ? task.name : app.taskName)
           ));
           updatedTasks = updatedTasks.map(t => {
             if (t.id !== targetTaskId) return t;
@@ -2370,19 +2368,58 @@
       alert("Admin login credentials updated!");
     }
 
-    function updateSitePassword() {
-      const newSitePass = document.getElementById('change-site-pass-input').value.trim();
-      if (!newSitePass) return alert("Enter a new website password.");
-      state.sitePassword = newSitePass;
-      localStorage.setItem('familyHubRememberedPass', newSitePass);
-      sessionStorage.setItem('familyHubSessionPass', newSitePass);
-      document.getElementById('change-site-pass-input').value = '';
-      updateFields({ sitePassword: newSitePass });
-      alert("Website entry password updated!");
+    function sanitizeBackupState(rawState) {
+      const sanitized = { ...rawState };
+      delete sanitized.adminPasscode;
+      delete sanitized.sitePassword;
+      delete sanitized.tasksVisible;
+      delete sanitized.choresVisible;
+      delete sanitized.chores;
+      return sanitized;
+    }
+
+    function validateBackupPayload(payload) {
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        return { valid: false, error: 'Backup must be a JSON object.' };
+      }
+      if (!Array.isArray(payload.members)) {
+        return { valid: false, error: 'Backup is missing a valid members list.' };
+      }
+      const hasValidMembers = payload.members.every(
+        m => m && typeof m === 'object' && !Array.isArray(m) && m.id !== undefined && typeof m.name === 'string' && m.name.trim() !== ''
+      );
+      if (!hasValidMembers) {
+        return { valid: false, error: 'One or more members in the backup are invalid.' };
+      }
+      const tasksList = Array.isArray(payload.tasks)
+        ? payload.tasks
+        : (Array.isArray(payload.chores) ? payload.chores : null);
+      if (!tasksList) {
+        return { valid: false, error: 'Backup is missing a valid tasks list.' };
+      }
+      const hasValidTasks = tasksList.every(
+        t => t && typeof t === 'object' && !Array.isArray(t) && t.id !== undefined && typeof t.name === 'string' && t.name.trim() !== ''
+      );
+      if (!hasValidTasks) {
+        return { valid: false, error: 'One or more tasks in the backup are invalid.' };
+      }
+      for (const arrayKey of ['approvals', 'logs', 'streakAwards']) {
+        if (payload[arrayKey] !== undefined && !Array.isArray(payload[arrayKey])) {
+          return { valid: false, error: `Backup field "${arrayKey}" must be an array.` };
+        }
+      }
+      if (payload.familyName !== undefined && typeof payload.familyName !== 'string') {
+        return { valid: false, error: 'Backup field "familyName" must be a string.' };
+      }
+      if (payload.calendarUrl !== undefined && typeof payload.calendarUrl !== 'string') {
+        return { valid: false, error: 'Backup field "calendarUrl" must be a string.' };
+      }
+      return { valid: true };
     }
 
     function exportData() {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const safeSnapshot = sanitizeBackupState(migrateLegacyFields(state));
+      const blob = new Blob([JSON.stringify(safeSnapshot, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -2393,17 +2430,30 @@
 
     function importData(event) {
       requireAuthUser();
-      const file = event.target.files[0];
+      const input = event.target;
+      const file = input.files[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = function(e) {
         try {
           const imported = JSON.parse(e.target.result);
-          state = migrateLegacyFields({ ...state, ...imported });
+          const validation = validateBackupPayload(imported);
+          if (!validation.valid) {
+            alert(`Invalid backup file: ${validation.error}`);
+            return;
+          }
+          const sanitizedImport = sanitizeBackupState(imported);
+          state = migrateLegacyFields({
+            ...state,
+            ...sanitizedImport,
+            calendarUrl: normalizeCalendarUrl(sanitizedImport.calendarUrl ?? state.calendarUrl)
+          });
           saveFullDocument('Household data restored', 'Imported a backup file.');
           alert("Hub data restored successfully!");
         } catch (err) {
           alert("Invalid backup file.");
+        } finally {
+          input.value = '';
         }
       };
       reader.readAsText(file);
@@ -2692,7 +2742,7 @@
           const pendingTaskIds = new Set(
             (Array.isArray(state.approvals) ? state.approvals : [])
               .filter(a => a.memberId === activeMember.id)
-              .map(a => a.taskId ?? a.choreId)
+              .map(a => a.taskId)
           );
           const cardSignature = JSON.stringify({
             today,
@@ -2818,7 +2868,7 @@
           return `
           <tr>
             <td><strong>${escapeHtml(a.memberName)}</strong></td>
-            <td>${escapeHtml(a.taskName || a.choreName)}</td>
+            <td>${escapeHtml(a.taskName)}</td>
             <td style="white-space:nowrap; color:var(--text-muted);">${escapeHtml(formatTimestamp(a.completedAt || a.timestamp) || '—')}</td>
             <td>+${Number(a.points) || 0}</td>
             <td style="text-align:right;">
