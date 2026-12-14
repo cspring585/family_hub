@@ -181,6 +181,22 @@
     }
     .topbar-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
     #clock { font-weight: 600; color: var(--text-muted); font-size: 0.95rem; margin-right: 4px; }
+    .weather-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.85rem;
+      font-weight: 700;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .weather-pill:hover { border-color: var(--primary); }
+    .weather-pill-sub { color: var(--text-muted); font-weight: 600; font-size: 0.8rem; }
 
     .btn-theme-toggle {
       background: var(--surface);
@@ -719,6 +735,8 @@
       .brand-title { font-size: 1.1rem; }
       .topbar-right { gap: 6px; }
       #clock { display: none; }
+      .weather-pill { padding: 6px 9px; font-size: 0.78rem; }
+      .weather-pill-sub { display: none; }
       .approval-flag { padding: 6px 10px; font-size: 0.78rem; gap: 4px; }
       .btn-theme-toggle { width: 36px; height: 36px; font-size: 1rem; }
       .btn-admin-header { padding: 8px 12px; font-size: 0.84rem; }
@@ -838,6 +856,7 @@
         <span id="header-brand-title" class="brand-title">Family Hub</span>
       </div>
       <div class="topbar-right">
+        <button type="button" id="weather-pill" class="weather-pill hidden" onclick="toggleWeatherMode()" title="Tap to switch between Temperature and Precipitation"></button>
         <div id="clock"></div>
         <button type="button" id="header-approval-flag" class="approval-flag hidden" onclick="handleApprovalFlagClick()">
           🔔 <span id="header-approval-count">0</span> Waiting
@@ -1109,6 +1128,14 @@
         </div>
         <div class="admin-form-box">
           <div class="form-group" style="grid-column: 1 / -1;">
+            <label>Weather Location (City or ZIP Code)</label>
+            <input type="text" id="weather-location-input" placeholder="e.g. 97201 or Portland" onkeydown="if(event.key==='Enter') saveWeatherLocation()">
+            <span id="weather-location-status" style="font-size:0.82rem; color:var(--text-muted);"></span>
+          </div>
+          <button type="button" class="btn-outline-primary" onclick="saveWeatherLocation()">Save Location</button>
+        </div>
+        <div class="admin-form-box">
+          <div class="form-group" style="grid-column: 1 / -1;">
             <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
               <input type="checkbox" id="show-calendar-toggle" onchange="toggleCalendarVisibility()" style="width:18px; height:18px; cursor:pointer;"> Show Family Calendar on Dashboard
             </label>
@@ -1291,12 +1318,21 @@
       logs: [],
       streakAwards: [],
       taskTimers: {},
+      weatherLocation: null,
       calendarUrl: "",
       showCalendar: true,
       adminUsername: "admin",
       adminPasscode: "1234",
       calVisible: true
     };
+
+    let weatherData = null;
+    let weatherViewMode = localStorage.getItem('familyHubWeatherMode') === 'rain' ? 'rain' : 'temp';
+    let lastWeatherFetchAt = 0;
+    let lastWeatherLocationKey = '';
+    let weatherFetchInFlight = false;
+    const WEATHER_REFRESH_MS = 15 * 60 * 1000;
+    const WEATHER_CACHE_KEY = 'familyHubWeatherCache';
 
     let currentAuthUser = null;
     let firestorePermissionDenied = false;
@@ -2548,6 +2584,213 @@
       alert("Hub name saved!");
     }
 
+    function getWeatherIcon(code) {
+      const c = Number(code);
+      if (c === 0) return '☀️';
+      if (c === 1 || c === 2) return '⛅';
+      if (c === 3) return '☁️';
+      if (c === 45 || c === 48) return '🌫️';
+      if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return '🌧️';
+      if ((c >= 71 && c <= 77) || (c >= 85 && c <= 86)) return '❄️';
+      if (c >= 95) return '⛈️';
+      return '⛅';
+    }
+
+    function formatWeatherHour(isoHourStr) {
+      if (!isoHourStr || typeof isoHourStr !== 'string') return '';
+      const timePart = isoHourStr.split('T')[1];
+      if (!timePart) return '';
+      const hour24 = parseInt(timePart.split(':')[0], 10);
+      if (Number.isNaN(hour24)) return '';
+      if (hour24 === 0) return '12 AM';
+      if (hour24 < 12) return `${hour24} AM`;
+      if (hour24 === 12) return '12 PM';
+      return `${hour24 - 12} PM`;
+    }
+
+    function summarizeDailyWeather(forecast, nowDate = new Date()) {
+      const currentTemp = Math.round(Number(forecast?.current?.temperature_2m));
+      const highTemp = Math.round(Number(forecast?.daily?.temperature_2m_max?.[0]));
+      const lowTemp = Math.round(Number(forecast?.daily?.temperature_2m_min?.[0]));
+      if (Number.isNaN(currentTemp) || Number.isNaN(highTemp) || Number.isNaN(lowTemp)) {
+        return null;
+      }
+
+      const times = Array.isArray(forecast?.hourly?.time) ? forecast.hourly.time : [];
+      const probs = Array.isArray(forecast?.hourly?.precipitation_probability) ? forecast.hourly.precipitation_probability : [];
+      const nowHour = nowDate.getHours();
+
+      let peakProb = -1;
+      let peakTime = '';
+      for (let i = 0; i < times.length && i < probs.length; i++) {
+        const hourStr = String(times[i] || '').split('T')[1] || '';
+        const h = parseInt(hourStr.split(':')[0], 10);
+        const p = Number(probs[i]) || 0;
+        if (!Number.isNaN(h) && h >= nowHour && p > peakProb) {
+          peakProb = p;
+          peakTime = formatWeatherHour(times[i]);
+        }
+      }
+      if (peakProb < 0) {
+        for (let i = 0; i < times.length && i < probs.length; i++) {
+          const p = Number(probs[i]) || 0;
+          if (p > peakProb) {
+            peakProb = p;
+            peakTime = formatWeatherHour(times[i]);
+          }
+        }
+      }
+      if (peakProb < 0) {
+        peakProb = Math.round(Number(forecast?.daily?.precipitation_probability_max?.[0]) || 0);
+      }
+
+      return {
+        currentTemp,
+        highTemp,
+        lowTemp,
+        icon: getWeatherIcon(forecast?.current?.weather_code),
+        rainChance: Math.max(0, Math.min(100, Math.round(peakProb))),
+        rainTime: peakTime
+      };
+    }
+
+    function renderWeatherPill() {
+      const pill = document.getElementById('weather-pill');
+      if (!pill) return;
+      const loc = state.weatherLocation;
+      if (!loc || typeof loc.latitude !== 'number' || typeof loc.longitude !== 'number') {
+        pill.classList.add('hidden');
+        pill.innerHTML = '';
+        return;
+      }
+
+      pill.classList.remove('hidden');
+      if (!weatherData) {
+        pill.innerHTML = `<span>⛅</span><span>--°F</span>`;
+        return;
+      }
+
+      const locLabel = loc.label ? `${loc.label} — ` : '';
+      if (weatherViewMode === 'rain') {
+        const whenText = weatherData.rainChance > 0 && weatherData.rainTime
+          ? `· ~${escapeHtml(weatherData.rainTime)}`
+          : 'today';
+        pill.innerHTML = `<span>🌧️ ${weatherData.rainChance}% rain</span><span class="weather-pill-sub">${whenText}</span>`;
+        pill.title = `${locLabel}Chance of rain: ${weatherData.rainChance}%${weatherData.rainTime ? ' around ' + weatherData.rainTime : ''}. Tap for temperature.`;
+      } else {
+        pill.innerHTML = `<span>${weatherData.icon} ${weatherData.currentTemp}°F</span><span class="weather-pill-sub">· H:${weatherData.highTemp}° L:${weatherData.lowTemp}°</span>`;
+        pill.title = `${locLabel}${weatherData.currentTemp}°F (High ${weatherData.highTemp}° / Low ${weatherData.lowTemp}°). Tap for rain chance.`;
+      }
+    }
+
+    function toggleWeatherMode() {
+      weatherViewMode = weatherViewMode === 'rain' ? 'temp' : 'rain';
+      localStorage.setItem('familyHubWeatherMode', weatherViewMode);
+      renderWeatherPill();
+    }
+
+    async function refreshWeatherIfNeeded(force = false) {
+      const loc = state.weatherLocation;
+      if (!loc || typeof loc.latitude !== 'number' || typeof loc.longitude !== 'number') {
+        weatherData = null;
+        lastWeatherLocationKey = '';
+        renderWeatherPill();
+        return;
+      }
+
+      const locKey = `${loc.latitude.toFixed(4)},${loc.longitude.toFixed(4)}`;
+      if (locKey !== lastWeatherLocationKey) {
+        lastWeatherLocationKey = locKey;
+        lastWeatherFetchAt = 0;
+        weatherData = null;
+        try {
+          const cached = JSON.parse(localStorage.getItem(WEATHER_CACHE_KEY) || 'null');
+          if (cached && cached.locKey === locKey && cached.summary && (Date.now() - cached.fetchedAt) < WEATHER_REFRESH_MS) {
+            weatherData = cached.summary;
+            lastWeatherFetchAt = cached.fetchedAt;
+          }
+        } catch (err) {
+          // Ignore malformed cache
+        }
+        renderWeatherPill();
+      }
+
+      if (!force && weatherData && (Date.now() - lastWeatherFetchAt) < WEATHER_REFRESH_MS) {
+        return;
+      }
+      if (weatherFetchInFlight) return;
+
+      weatherFetchInFlight = true;
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(loc.latitude)}&longitude=${encodeURIComponent(loc.longitude)}&current=temperature_2m,weather_code&hourly=precipitation_probability&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&temperature_unit=fahrenheit&timezone=auto&forecast_days=1`;
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error(`Weather HTTP ${resp.status}`);
+        const json = await resp.json();
+        const summary = summarizeDailyWeather(json);
+        if (summary) {
+          weatherData = summary;
+          lastWeatherFetchAt = Date.now();
+          localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({
+            locKey,
+            fetchedAt: lastWeatherFetchAt,
+            summary
+          }));
+          renderWeatherPill();
+        }
+      } catch (err) {
+        console.error('Weather fetch failed:', err);
+      } finally {
+        weatherFetchInFlight = false;
+      }
+    }
+
+    async function saveWeatherLocation() {
+      requireAuthUser();
+      const input = document.getElementById('weather-location-input');
+      const query = input ? input.value.trim() : '';
+      if (!query) {
+        state.weatherLocation = null;
+        weatherData = null;
+        lastWeatherLocationKey = '';
+        localStorage.removeItem(WEATHER_CACHE_KEY);
+        updateFields({ weatherLocation: null }, 'Weather location cleared');
+        renderWeatherPill();
+        return alert("Weather location cleared.");
+      }
+
+      try {
+        const lookup = async (nameQuery) => {
+          const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(nameQuery)}&count=1&language=en&format=json`;
+          const resp = await fetch(geoUrl);
+          if (!resp.ok) throw new Error(`Geocoding HTTP ${resp.status}`);
+          const data = await resp.json();
+          return Array.isArray(data?.results) && data.results.length ? data.results[0] : null;
+        };
+
+        let hit = await lookup(query);
+        if (!hit && query.includes(',')) {
+          hit = await lookup(query.split(',')[0].trim());
+        }
+        if (!hit) {
+          return alert("Could not find that city or ZIP code. Try a city name (e.g. Portland) or 5-digit US ZIP code.");
+        }
+
+        const label = [hit.name, hit.admin1].filter(Boolean).join(', ');
+        state.weatherLocation = {
+          query,
+          label,
+          latitude: Number(hit.latitude),
+          longitude: Number(hit.longitude)
+        };
+        updateFields({ weatherLocation: state.weatherLocation }, 'Weather location updated', label);
+        await refreshWeatherIfNeeded(true);
+        alert(`Weather location saved: ${label}`);
+      } catch (err) {
+        console.error('Weather geocoding error:', err);
+        alert("Could not look up that location right now. Check your connection and try again.");
+      }
+    }
+
     function saveCalendarUrl() {
       const rawUrl = document.getElementById('cal-url-input').value.trim();
       const normalized = normalizeCalendarUrl(rawUrl);
@@ -2625,6 +2868,9 @@
       }
       if (payload.taskTimers !== undefined && (!payload.taskTimers || typeof payload.taskTimers !== 'object' || Array.isArray(payload.taskTimers))) {
         return { valid: false, error: 'Backup field "taskTimers" must be an object.' };
+      }
+      if (payload.weatherLocation !== undefined && payload.weatherLocation !== null && (typeof payload.weatherLocation !== 'object' || Array.isArray(payload.weatherLocation))) {
+        return { valid: false, error: 'Backup field "weatherLocation" must be an object or null.' };
       }
       if (payload.familyName !== undefined && typeof payload.familyName !== 'string') {
         return { valid: false, error: 'Backup field "familyName" must be a string.' };
@@ -2876,6 +3122,18 @@
       if (calUrlInput && document.activeElement !== calUrlInput) {
         calUrlInput.value = embedUrl || '';
       }
+
+      const weatherLocInput = document.getElementById('weather-location-input');
+      if (weatherLocInput && document.activeElement !== weatherLocInput) {
+        weatherLocInput.value = state.weatherLocation?.query || state.weatherLocation?.label || '';
+      }
+      const weatherLocStatus = document.getElementById('weather-location-status');
+      if (weatherLocStatus) {
+        weatherLocStatus.textContent = state.weatherLocation?.label
+          ? `Active: ${state.weatherLocation.label}`
+          : 'No location set (weather module hidden).';
+      }
+      refreshWeatherIfNeeded(false);
 
       const adminUserInput = document.getElementById('change-admin-user-input');
       if (adminUserInput && document.activeElement !== adminUserInput) {
@@ -3177,6 +3435,7 @@
       const now = new Date();
       document.getElementById('clock').innerText = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       updateActiveTimerDisplays();
+      refreshWeatherIfNeeded(false);
       const currentDate = now.toDateString();
       if (currentDate !== lastRenderedDate) {
         lastRenderedDate = currentDate;
