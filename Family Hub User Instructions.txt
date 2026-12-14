@@ -13,6 +13,7 @@ Add Family Members: Go to 👥 Members. Add each person and assign a role:
 
 Configure Tasks: Go to ⚙️ Tasks.
 - Schedule: Choose Daily (resets each calendar day and tracks streaks) or As Needed.
+- Timer (Minutes): Optional target duration (e.g., 20 minutes for reading). Timed tasks show Start Timer, Pause, and Stop & Done controls on the Dashboard and log the elapsed time.
 - Target Goal & Prize: For Daily tasks, set the number of consecutive days needed to unlock a streak reward (or 0 for no streak goal).
 - Point Logic:
   - Static: Same points every time.

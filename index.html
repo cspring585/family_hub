@@ -540,6 +540,67 @@
     }
     html[data-theme="dark"] .btn-check.approved-btn:disabled { color: #34d399; }
 
+    .timer-readout {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      padding: 3px 9px;
+      border-radius: var(--radius-sm);
+      font-size: 0.82rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      background: rgba(13, 148, 136, 0.14);
+      color: var(--primary);
+    }
+    .timer-readout.reached {
+      background: rgba(16, 185, 129, 0.16);
+      color: #047857;
+    }
+    html[data-theme="dark"] .timer-readout.reached { color: #34d399; }
+    .timer-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+    .btn-timer-start {
+      background: var(--primary);
+      color: #ffffff;
+      border: none;
+      padding: 10px 16px;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+    .btn-timer-start:hover { background: var(--primary-hover); }
+    .btn-timer-pause {
+      background: rgba(245, 158, 11, 0.16);
+      color: #b45309;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      padding: 9px 13px;
+      font-size: 0.86rem;
+      font-weight: 700;
+    }
+    html[data-theme="dark"] .btn-timer-pause { color: #fbbf24; }
+    .btn-timer-stop {
+      background: var(--success);
+      color: #052e2b;
+      border: none;
+      padding: 10px 15px;
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+    .btn-timer-stop:hover { background: #059669; }
+    .btn-timer-reset {
+      background: transparent;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      padding: 9px 11px;
+      font-size: 0.84rem;
+    }
+    .btn-timer-reset:hover { color: var(--text); border-color: var(--text-muted); }
+
     .admin-form-box {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -720,6 +781,14 @@
         width: 100%;
         padding: 12px;
         font-size: 0.95rem;
+        text-align: center;
+      }
+      .timer-controls {
+        width: 100%;
+      }
+      .timer-controls > button {
+        flex: 1;
+        padding: 11px 12px;
         text-align: center;
       }
 
@@ -943,6 +1012,7 @@
           <div class="form-group"><label>Task Name</label><input type="text" id="t-name"></div>
           <div class="form-group"><label>Users</label><div id="t-assignee-list" style="display:flex; gap:12px; flex-wrap:wrap; background:var(--input-bg); padding:10px 14px; border-radius:3px; border:1.5px solid var(--input-border); min-height:46px; align-items:center;"></div></div>
           <div class="form-group"><label>Schedule</label><select id="t-task-type"><option value="daily">Daily</option><option value="as-needed">As Needed</option></select></div>
+          <div class="form-group"><label>Timer (Minutes, 0 = none)</label><input type="number" id="t-duration" min="0" value="0"></div>
           <div class="form-group"><label>Target Streak (Days in a Row)</label><input type="number" id="t-goal" value="0"></div>
           <div class="form-group"><label>Prize Name</label><input type="text" id="t-prize"></div>
           <div class="form-group"><label>Logic</label><select id="t-type" onchange="togglePointForm('t-type','t-static','t-dynamic')"><option value="static">Static</option><option value="dynamic">Dynamic</option></select></div>
@@ -1118,6 +1188,7 @@
       <div class="form-group" style="margin-bottom:14px;"><label>Task Name</label><input type="text" id="edit-t-name"></div>
       <div class="form-group" style="margin-bottom:14px;"><label>User</label><select id="edit-t-assignee"></select></div>
       <div class="form-group" style="margin-bottom:14px;"><label>Schedule</label><select id="edit-t-task-type"><option value="daily">Daily</option><option value="as-needed">As Needed</option></select></div>
+      <div class="form-group" style="margin-bottom:14px;"><label>Timer (Minutes, 0 = none)</label><input type="number" id="edit-t-duration" min="0" value="0"></div>
       <div class="form-group" style="margin-bottom:14px;"><label>Target Streak (Days in a Row)</label><input type="number" id="edit-t-goal"></div>
       <div class="form-group" style="margin-bottom:14px;"><label>Prize Name</label><input type="text" id="edit-t-prize"></div>
       <div class="form-group" style="margin-bottom:14px;"><label>Logic</label><select id="edit-t-type" onchange="togglePointForm('edit-t-type','edit-t-static','edit-t-dynamic')"><option value="static">Static</option><option value="dynamic">Dynamic</option></select></div>
@@ -1967,6 +2038,137 @@
     }
 
     /* -------------------------------------------------------------------------
+       TIMED TASK CONTROLS (TIMESTAMP-BASED, PERSISTED IN LOCALSTORAGE)
+    ------------------------------------------------------------------------- */
+    const TASK_TIMERS_STORAGE_KEY = 'familyHubTaskTimers';
+
+    function loadTaskTimers() {
+      try {
+        const raw = localStorage.getItem(TASK_TIMERS_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+      } catch (err) {
+        return {};
+      }
+    }
+
+    function saveTaskTimers(timers) {
+      localStorage.setItem(TASK_TIMERS_STORAGE_KEY, JSON.stringify(timers));
+    }
+
+    function getTaskTimerEntry(taskId) {
+      const timers = loadTaskTimers();
+      return timers[String(taskId)] || null;
+    }
+
+    function getTaskTimerElapsedMs(taskId, now = Date.now()) {
+      const entry = getTaskTimerEntry(taskId);
+      if (!entry) return 0;
+      const base = Number(entry.accumulatedMs) || 0;
+      if (entry.status === 'running' && entry.startedAt) {
+        return Math.max(0, base + (now - Number(entry.startedAt)));
+      }
+      return Math.max(0, base);
+    }
+
+    function formatClockDuration(totalSeconds) {
+      const secs = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+      const hrs = Math.floor(secs / 3600);
+      const mins = Math.floor((secs % 3600) / 60);
+      const remSecs = secs % 60;
+      const mm = String(mins).padStart(2, '0');
+      const ss = String(remSecs).padStart(2, '0');
+      return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
+    }
+
+    function formatDurationSummary(totalSeconds) {
+      const secs = Math.max(0, Math.round(Number(totalSeconds) || 0));
+      const mins = Math.floor(secs / 60);
+      const remSecs = secs % 60;
+      if (mins === 0) return `${remSecs}s`;
+      return remSecs > 0 ? `${mins}m ${remSecs}s` : `${mins}m`;
+    }
+
+    function startTaskTimer(taskId) {
+      requireAuthUser();
+      const timers = loadTaskTimers();
+      const key = String(taskId);
+      const existing = timers[key] || { accumulatedMs: 0, startedAt: null, status: 'idle' };
+      if (existing.status === 'running') return;
+      timers[key] = {
+        accumulatedMs: Number(existing.accumulatedMs) || 0,
+        startedAt: Date.now(),
+        status: 'running'
+      };
+      saveTaskTimers(timers);
+      lastCardSignature = '';
+      lastTabsSignature = '';
+      renderAll();
+    }
+
+    function pauseTaskTimer(taskId) {
+      requireAuthUser();
+      const timers = loadTaskTimers();
+      const key = String(taskId);
+      const existing = timers[key];
+      if (!existing || existing.status !== 'running') return;
+      const elapsedMs = getTaskTimerElapsedMs(taskId);
+      timers[key] = {
+        accumulatedMs: elapsedMs,
+        startedAt: null,
+        status: 'paused'
+      };
+      saveTaskTimers(timers);
+      lastCardSignature = '';
+      lastTabsSignature = '';
+      renderAll();
+    }
+
+    function clearTaskTimer(taskId) {
+      const timers = loadTaskTimers();
+      const key = String(taskId);
+      if (Object.prototype.hasOwnProperty.call(timers, key)) {
+        delete timers[key];
+        saveTaskTimers(timers);
+      }
+    }
+
+    function resetTaskTimer(taskId) {
+      requireAuthUser();
+      clearTaskTimer(taskId);
+      lastCardSignature = '';
+      lastTabsSignature = '';
+      renderAll();
+    }
+
+    function stopAndCompleteTask(taskId) {
+      requireAuthUser();
+      const elapsedSeconds = Math.max(1, Math.round(getTaskTimerElapsedMs(taskId) / 1000));
+      clearTaskTimer(taskId);
+      lastCardSignature = '';
+      lastTabsSignature = '';
+      completeTask(taskId, elapsedSeconds);
+    }
+
+    function updateActiveTimerDisplays() {
+      const nodes = document.querySelectorAll('[data-timer-task-id]');
+      if (!nodes.length) return;
+      const now = Date.now();
+      nodes.forEach((el) => {
+        const taskId = Number(el.dataset.timerTaskId);
+        const targetSeconds = Number(el.dataset.targetSeconds) || 0;
+        const entry = getTaskTimerEntry(taskId);
+        if (!entry) return;
+        const elapsedSeconds = Math.floor(getTaskTimerElapsedMs(taskId, now) / 1000);
+        const reached = targetSeconds > 0 && elapsedSeconds >= targetSeconds;
+        el.classList.toggle('reached', reached);
+        const prefix = entry.status === 'paused' ? '⏸ Paused: ' : (reached ? '✓ Goal reached: ' : '⏱ ');
+        const targetSuffix = targetSeconds > 0 ? ` / ${formatClockDuration(targetSeconds)}` : '';
+        el.textContent = `${prefix}${formatClockDuration(elapsedSeconds)}${targetSuffix}`;
+      });
+    }
+
+    /* -------------------------------------------------------------------------
        TASK LIST MANAGEMENT (ATOMIC UPDATES & TRANSACTIONS)
     ------------------------------------------------------------------------- */
     function addTask() {
@@ -1975,6 +2177,7 @@
       const selectedUserIds = Array.from(document.querySelectorAll('.t-assignee-cb:checked'))
         .map(cb => Number(cb.value));
       const taskType = document.getElementById('t-task-type').value === 'as-needed' ? 'as-needed' : 'daily';
+      const durationMinutes = Math.max(0, parseInt(document.getElementById('t-duration').value, 10) || 0);
       const goal = Number(document.getElementById('t-goal').value) || 0;
       const prize = document.getElementById('t-prize').value.trim();
       const type = document.getElementById('t-type').value;
@@ -1991,6 +2194,7 @@
         name,
         assigneeId: userId,
         taskType,
+        durationMinutes,
         goal,
         prize,
         type,
@@ -2007,6 +2211,7 @@
 
       document.getElementById('t-name').value = '';
       document.getElementById('t-task-type').value = 'daily';
+      document.getElementById('t-duration').value = '0';
       document.getElementById('t-goal').value = '0';
       document.getElementById('t-prize').value = '';
       document.getElementById('t-desc').value = '';
@@ -2018,6 +2223,7 @@
     function deleteTask(id) {
       requireAuthUser();
       if (!confirm("Delete this task?")) return;
+      clearTaskTimer(id);
       const targetTask = state.tasks.find(t => t.id === id);
       state.tasks = state.tasks.filter(t => t.id !== id);
       const taskName = targetTask?.name || String(id);
@@ -2035,6 +2241,7 @@
       document.getElementById('edit-t-name').value = t.name;
       document.getElementById('edit-t-assignee').value = t.assigneeId;
       document.getElementById('edit-t-task-type').value = normalizeTaskCategory(t);
+      document.getElementById('edit-t-duration').value = Number(t.durationMinutes) || 0;
       document.getElementById('edit-t-goal').value = t.goal || 0;
       document.getElementById('edit-t-prize').value = t.prize || '';
       document.getElementById('edit-t-type').value = t.type || 'static';
@@ -2053,6 +2260,7 @@
         name: document.getElementById('edit-t-name').value.trim(),
         assigneeId: Number(document.getElementById('edit-t-assignee').value),
         taskType: document.getElementById('edit-t-task-type').value === 'as-needed' ? 'as-needed' : 'daily',
+        durationMinutes: Math.max(0, parseInt(document.getElementById('edit-t-duration').value, 10) || 0),
         goal: Number(document.getElementById('edit-t-goal').value) || 0,
         prize: document.getElementById('edit-t-prize').value.trim(),
         type: document.getElementById('edit-t-type').value,
@@ -2112,11 +2320,13 @@
     /* -------------------------------------------------------------------------
        CONFLICT-FREE TASK COMPLETION & APPROVAL WORKFLOW
     ------------------------------------------------------------------------- */
-    function completeTask(taskId) {
+    function completeTask(taskId, durationSeconds = null) {
       requireAuthUser();
       const today = new Date().toDateString();
       const completionTimestamp = new Date().toISOString();
       const approvalId = Date.now() + Math.floor(Math.random() * 10000);
+      const validDurationSeconds = Number.isFinite(durationSeconds) && durationSeconds > 0 ? Math.round(durationSeconds) : null;
+      const durationLabel = validDurationSeconds ? formatDurationSummary(validDurationSeconds) : null;
       let toastRole = null;
 
       mutateHousehold('Complete task transaction failed', (doc, { isLocal }) => {
@@ -2135,12 +2345,13 @@
         const info = getStreakAndRewardInfo(task);
         const isAdult = member.role === 'adult';
         if (isLocal) toastRole = member.role;
+        const loggedTaskName = durationLabel ? `${task.name} (⏱ ${durationLabel})` : task.name;
 
         let updatedLogs = appendLog(doc.logs, {
           memberName: member.name,
           role: member.role,
           type: 'completion',
-          taskName: task.name,
+          taskName: loggedTaskName,
           pointsDelta: info.earned,
           unit: currencyMap[member.role] || ''
         });
@@ -2214,7 +2425,8 @@
           taskName: task.name,
           points: info.earned,
           completedAt: completionTimestamp,
-          wasConsecutive: info.isDaily && info.activeStreak > 0
+          wasConsecutive: info.isDaily && info.activeStreak > 0,
+          ...(validDurationSeconds ? { durationSeconds: validDurationSeconds, durationLabel } : {})
         };
         return {
           tasks: updatedTasks,
@@ -2483,10 +2695,11 @@
     function renderTaskRow(t) {
       const logicLabel = t.type === 'dynamic' ? `D:${Number(t.dynamic?.min) || 0} to ${Number(t.dynamic?.max) || 0}` : `S:${Number(t.points) || 0}`;
       const scheduleBadge = normalizeTaskCategory(t) === 'as-needed' ? ' • As Needed' : '';
+      const timerBadge = (Number(t.durationMinutes) || 0) > 0 ? ` • ⏱ ${Number(t.durationMinutes)} min` : '';
       const taskId = Number(t.id) || 0;
       return `
         <tr>
-          <td><strong>${escapeHtml(t.name)}</strong><span style="font-size:0.78rem; color:var(--text-muted); margin-left:6px;">${scheduleBadge}</span>${t.desc ? `<div style="font-size:0.85rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(t.desc)}</div>` : ''}</td>
+          <td><strong>${escapeHtml(t.name)}</strong><span style="font-size:0.78rem; color:var(--text-muted); margin-left:6px;">${scheduleBadge}${timerBadge}</span>${t.desc ? `<div style="font-size:0.85rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(t.desc)}</div>` : ''}</td>
           <td>${t.goal ? (Number(t.goal) || 0) + 'd' : 0}</td>
           <td>${escapeHtml(t.prize || 'None')}</td>
           <td>${escapeHtml(logicLabel)}</td>
@@ -2709,6 +2922,13 @@
         clearTaskListIdleTimer();
       }
 
+      const taskTimers = loadTaskTimers();
+      const runningMemberIds = new Set(
+        state.tasks
+          .filter(t => taskTimers[String(t.id)]?.status === 'running')
+          .map(t => t.assigneeId)
+      );
+
       if (dashboardMembers.length === 0) {
         tabsContainer.innerHTML = '';
         lastTabsSignature = '';
@@ -2718,6 +2938,7 @@
       } else {
         const tabsSignature = JSON.stringify({
           selectedMemberId,
+          runningMemberIds: Array.from(runningMemberIds).sort((a, b) => Number(a) - Number(b)),
           members: dashboardMembers.map(m => ({ id: m.id, name: m.name, role: m.role, points: m.points, color: m.color }))
         });
 
@@ -2727,10 +2948,11 @@
             const isActive = m.id === selectedMemberId;
             const unit = currencyMap[m.role] || '';
             const pointsBadge = m.role !== 'adult' ? ` <span class="member-tab-badge">${Number(m.points) || 0} ${escapeHtml(unit)}</span>` : '';
+            const timerIndicator = runningMemberIds.has(m.id) ? ' ⏱' : '';
             const memberColor = sanitizeColor(m.color, 'var(--primary)');
             return `
               <button type="button" class="member-tab-btn ${isActive ? 'active' : ''}" data-member-id="${Number(m.id) || 0}" style="--member-color: ${memberColor};">
-                <span>${escapeHtml(m.name)}</span>${pointsBadge}
+                <span>${escapeHtml(m.name)}${timerIndicator}</span>${pointsBadge}
               </button>
             `;
           }).join('');
@@ -2744,10 +2966,15 @@
               .filter(a => a.memberId === activeMember.id)
               .map(a => a.taskId)
           );
+          const memberTimerStates = memberTasks.map(t => {
+            const entry = taskTimers[String(t.id)];
+            return entry ? `${t.id}:${entry.status}:${entry.accumulatedMs || 0}:${entry.startedAt || 0}` : `${t.id}:idle`;
+          });
           const cardSignature = JSON.stringify({
             today,
             activeMember,
             memberTasks,
+            memberTimerStates,
             pendingTaskIds: Array.from(pendingTaskIds).sort((a, b) => Number(a) - Number(b))
           });
 
@@ -2770,19 +2997,57 @@
               const pct = t.goal > 0 ? Math.min(100, Math.round((currentGoalStreak / t.goal) * 100)) : 0;
               const streakLabel = info.isDaily && info.activeStreak > 0 ? ` • 🔥 ${info.activeStreak}d streak` : '';
               const scheduleLabel = !info.isDaily ? ' • As Needed' : '';
-              const rewardText = `${info.earned} ${unit}${streakLabel}${scheduleLabel}`;
+              const durationMinutes = Number(t.durationMinutes) || 0;
+              const targetLabel = durationMinutes > 0 ? ` • ⏱ ${durationMinutes} min` : '';
+              const rewardText = `${info.earned} ${unit}${streakLabel}${scheduleLabel}${targetLabel}`;
               const taskId = Number(t.id) || 0;
+
+              let timerReadoutHtml = '';
+              let actionHtml = `<button type="button" class="btn-check ${btnStateClass}" ${isLocked ? 'disabled' : ''} onclick="completeTask(${taskId})">${btnLabel}</button>`;
+
+              if (!isLocked && durationMinutes > 0) {
+                const timerEntry = taskTimers[String(t.id)] || null;
+                const targetSeconds = durationMinutes * 60;
+                const elapsedSeconds = Math.floor(getTaskTimerElapsedMs(t.id) / 1000);
+                const reached = elapsedSeconds >= targetSeconds;
+                if (timerEntry && (timerEntry.status === 'running' || timerEntry.status === 'paused')) {
+                  const prefix = timerEntry.status === 'paused' ? '⏸ Paused: ' : (reached ? '✓ Goal reached: ' : '⏱ ');
+                  timerReadoutHtml = `<div class="timer-readout ${reached ? 'reached' : ''}" data-timer-task-id="${taskId}" data-target-seconds="${targetSeconds}">${prefix}${formatClockDuration(elapsedSeconds)} / ${formatClockDuration(targetSeconds)}</div>`;
+                  actionHtml = timerEntry.status === 'running'
+                    ? `
+                      <div class="timer-controls">
+                        <button type="button" class="btn-timer-pause" onclick="pauseTaskTimer(${taskId})">⏸ Pause</button>
+                        <button type="button" class="btn-timer-stop" onclick="stopAndCompleteTask(${taskId})">⏹ Stop &amp; Done</button>
+                      </div>
+                    `
+                    : `
+                      <div class="timer-controls">
+                        <button type="button" class="btn-timer-start" onclick="startTaskTimer(${taskId})">▶ Resume</button>
+                        <button type="button" class="btn-timer-stop" onclick="stopAndCompleteTask(${taskId})">⏹ Stop &amp; Done</button>
+                        <button type="button" class="btn-timer-reset" onclick="resetTaskTimer(${taskId})" title="Reset timer">↺</button>
+                      </div>
+                    `;
+                } else {
+                  actionHtml = `
+                    <div class="timer-controls">
+                      <button type="button" class="btn-timer-start" onclick="startTaskTimer(${taskId})">▶ Start Timer</button>
+                    </div>
+                  `;
+                }
+              }
+
               return `
                 <div class="task-item ${itemStateClass}">
                   <div class="task-info" style="flex:1; padding-right:14px;">
                     <h4>${escapeHtml(t.name)}</h4>
                     <p>${t.desc ? escapeHtml(t.desc) + ' • ' : ''}<strong>${escapeHtml(rewardText)}</strong></p>
+                    ${timerReadoutHtml}
                     ${info.isDaily && t.goal > 0 ? `
                       <p style="font-size:0.8rem; color:var(--primary); font-weight:700; margin-top:6px;">🎁 ${escapeHtml(t.prize || 'Streak Prize')}: ${currentGoalStreak}/${Number(t.goal) || 0} days</p>
                       <div class="goal-bar"><div class="goal-fill" style="width:${pct}%;"></div></div>
                     ` : ''}
                   </div>
-                  <button type="button" class="btn-check ${btnStateClass}" ${isLocked ? 'disabled' : ''} onclick="completeTask(${taskId})">${btnLabel}</button>
+                  ${actionHtml}
                 </div>
               `;
             };
@@ -2865,10 +3130,11 @@
         lastApprovalsSignature = approvalsSignature;
         document.getElementById('approval-list-body').innerHTML = waitingCount ? state.approvals.map(a => {
           const appId = Number(a.id) || 0;
+          const durationNote = a.durationLabel ? ` <span style="font-size:0.82rem; color:var(--text-muted);">• ⏱ ${escapeHtml(a.durationLabel)}</span>` : '';
           return `
           <tr>
             <td><strong>${escapeHtml(a.memberName)}</strong></td>
-            <td>${escapeHtml(a.taskName)}</td>
+            <td>${escapeHtml(a.taskName)}${durationNote}</td>
             <td style="white-space:nowrap; color:var(--text-muted);">${escapeHtml(formatTimestamp(a.completedAt || a.timestamp) || '—')}</td>
             <td>+${Number(a.points) || 0}</td>
             <td style="text-align:right;">
@@ -2887,6 +3153,7 @@
     function updateClock() {
       const now = new Date();
       document.getElementById('clock').innerText = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      updateActiveTimerDisplays();
       const currentDate = now.toDateString();
       if (currentDate !== lastRenderedDate) {
         lastRenderedDate = currentDate;
