@@ -38,7 +38,7 @@ Approvals: Open ✅ Approvals (or tap the pending counter in the header) to Appr
 Activity & Streak Awards: Open 📜 Activity to review household activity logs and mark earned streak prizes as Claimed.
 
 4. Household Settings & Backups
-Hub Name, Weather & Google Calendar: In 🛠️ Household Settings, customize your family hub name, set a Weather Location (city or ZIP code) to show the tap-to-toggle Temperature / Rain module in the top header, and paste a Google Calendar embed URL to display your shared schedule on the Dashboard.
+Hub Name, Weather & Google Calendar: In 🛠️ Household Settings, customize your family hub name, set a Weather Location (city or ZIP code) to show the tap-to-toggle Temperature / Rain / Hourly Forecast module in the top header, and paste a Google Calendar embed URL to display your shared schedule on the Dashboard.
 
 Sign-In Credentials: Expand the Sign-In Credentials section in Household Settings to update the admin username and password.
 
