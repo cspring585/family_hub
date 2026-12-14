@@ -1290,6 +1290,7 @@
       approvals: [],
       logs: [],
       streakAwards: [],
+      taskTimers: {},
       calendarUrl: "",
       showCalendar: true,
       adminUsername: "admin",
@@ -1560,6 +1561,9 @@
       delete migrated.sitePassword;
       if (!Array.isArray(migrated.logs)) migrated.logs = [];
       if (!Array.isArray(migrated.streakAwards)) migrated.streakAwards = [];
+      if (!migrated.taskTimers || typeof migrated.taskTimers !== 'object' || Array.isArray(migrated.taskTimers)) {
+        migrated.taskTimers = {};
+      }
       if (Array.isArray(migrated.tasks)) {
         migrated.tasks = migrated.tasks.map((t) => ({
           ...t,
@@ -2038,31 +2042,20 @@
     }
 
     /* -------------------------------------------------------------------------
-       TIMED TASK CONTROLS (TIMESTAMP-BASED, PERSISTED IN LOCALSTORAGE)
+       TIMED TASK CONTROLS (TIMESTAMP-BASED, SYNCED VIA FIRESTORE)
     ------------------------------------------------------------------------- */
-    const TASK_TIMERS_STORAGE_KEY = 'familyHubTaskTimers';
-
-    function loadTaskTimers() {
-      try {
-        const raw = localStorage.getItem(TASK_TIMERS_STORAGE_KEY);
-        const parsed = raw ? JSON.parse(raw) : {};
-        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-      } catch (err) {
-        return {};
-      }
+    function getTaskTimersMap(doc = state) {
+      return (doc && doc.taskTimers && typeof doc.taskTimers === 'object' && !Array.isArray(doc.taskTimers))
+        ? doc.taskTimers
+        : {};
     }
 
-    function saveTaskTimers(timers) {
-      localStorage.setItem(TASK_TIMERS_STORAGE_KEY, JSON.stringify(timers));
+    function getTaskTimerEntry(taskId, doc = state) {
+      return getTaskTimersMap(doc)[String(taskId)] || null;
     }
 
-    function getTaskTimerEntry(taskId) {
-      const timers = loadTaskTimers();
-      return timers[String(taskId)] || null;
-    }
-
-    function getTaskTimerElapsedMs(taskId, now = Date.now()) {
-      const entry = getTaskTimerEntry(taskId);
+    function getTaskTimerElapsedMs(taskId, now = Date.now(), doc = state) {
+      const entry = getTaskTimerEntry(taskId, doc);
       if (!entry) return 0;
       const base = Number(entry.accumulatedMs) || 0;
       if (entry.status === 'running' && entry.startedAt) {
@@ -2091,63 +2084,52 @@
 
     function startTaskTimer(taskId) {
       requireAuthUser();
-      const timers = loadTaskTimers();
+      const nowMs = Date.now();
       const key = String(taskId);
-      const existing = timers[key] || { accumulatedMs: 0, startedAt: null, status: 'idle' };
-      if (existing.status === 'running') return;
-      timers[key] = {
-        accumulatedMs: Number(existing.accumulatedMs) || 0,
-        startedAt: Date.now(),
-        status: 'running'
-      };
-      saveTaskTimers(timers);
-      lastCardSignature = '';
-      lastTabsSignature = '';
-      renderAll();
+      mutateHousehold('Start task timer failed', (doc) => {
+        const timers = { ...getTaskTimersMap(doc) };
+        const existing = timers[key] || { accumulatedMs: 0, startedAt: null, status: 'idle' };
+        if (existing.status === 'running') return null;
+        timers[key] = {
+          accumulatedMs: Number(existing.accumulatedMs) || 0,
+          startedAt: nowMs,
+          status: 'running'
+        };
+        return { taskTimers: timers };
+      });
     }
 
     function pauseTaskTimer(taskId) {
       requireAuthUser();
-      const timers = loadTaskTimers();
+      const nowMs = Date.now();
       const key = String(taskId);
-      const existing = timers[key];
-      if (!existing || existing.status !== 'running') return;
-      const elapsedMs = getTaskTimerElapsedMs(taskId);
-      timers[key] = {
-        accumulatedMs: elapsedMs,
-        startedAt: null,
-        status: 'paused'
-      };
-      saveTaskTimers(timers);
-      lastCardSignature = '';
-      lastTabsSignature = '';
-      renderAll();
-    }
-
-    function clearTaskTimer(taskId) {
-      const timers = loadTaskTimers();
-      const key = String(taskId);
-      if (Object.prototype.hasOwnProperty.call(timers, key)) {
-        delete timers[key];
-        saveTaskTimers(timers);
-      }
+      mutateHousehold('Pause task timer failed', (doc) => {
+        const timers = { ...getTaskTimersMap(doc) };
+        const existing = timers[key];
+        if (!existing || existing.status !== 'running') return null;
+        timers[key] = {
+          accumulatedMs: getTaskTimerElapsedMs(taskId, nowMs, doc),
+          startedAt: null,
+          status: 'paused'
+        };
+        return { taskTimers: timers };
+      });
     }
 
     function resetTaskTimer(taskId) {
       requireAuthUser();
-      clearTaskTimer(taskId);
-      lastCardSignature = '';
-      lastTabsSignature = '';
-      renderAll();
+      const key = String(taskId);
+      mutateHousehold('Reset task timer failed', (doc) => {
+        const timers = { ...getTaskTimersMap(doc) };
+        if (!Object.prototype.hasOwnProperty.call(timers, key)) return null;
+        delete timers[key];
+        return { taskTimers: timers };
+      });
     }
 
     function stopAndCompleteTask(taskId) {
       requireAuthUser();
-      const elapsedSeconds = Math.max(1, Math.round(getTaskTimerElapsedMs(taskId) / 1000));
-      clearTaskTimer(taskId);
-      lastCardSignature = '';
-      lastTabsSignature = '';
-      completeTask(taskId, elapsedSeconds);
+      completeTask(taskId, { useTimer: true });
     }
 
     function updateActiveTimerDisplays() {
@@ -2223,14 +2205,19 @@
     function deleteTask(id) {
       requireAuthUser();
       if (!confirm("Delete this task?")) return;
-      clearTaskTimer(id);
       const targetTask = state.tasks.find(t => t.id === id);
       state.tasks = state.tasks.filter(t => t.id !== id);
+      const nextTimers = { ...getTaskTimersMap(state) };
+      const hadTimer = Object.prototype.hasOwnProperty.call(nextTimers, String(id));
+      if (hadTimer) {
+        delete nextTimers[String(id)];
+        state.taskTimers = nextTimers;
+      }
       const taskName = targetTask?.name || String(id);
       if (targetTask) {
-        updateFields({ tasks: FieldValue.arrayRemove(targetTask) }, 'Task deleted', taskName);
+        updateFields({ tasks: FieldValue.arrayRemove(targetTask), ...(hadTimer ? { taskTimers: nextTimers } : {}) }, 'Task deleted', taskName);
       } else {
-        updateFields({ tasks: state.tasks }, 'Task deleted', taskName);
+        updateFields({ tasks: state.tasks, ...(hadTimer ? { taskTimers: nextTimers } : {}) }, 'Task deleted', taskName);
       }
     }
 
@@ -2320,13 +2307,13 @@
     /* -------------------------------------------------------------------------
        CONFLICT-FREE TASK COMPLETION & APPROVAL WORKFLOW
     ------------------------------------------------------------------------- */
-    function completeTask(taskId, durationSeconds = null) {
+    function completeTask(taskId, options = {}) {
       requireAuthUser();
-      const today = new Date().toDateString();
-      const completionTimestamp = new Date().toISOString();
-      const approvalId = Date.now() + Math.floor(Math.random() * 10000);
-      const validDurationSeconds = Number.isFinite(durationSeconds) && durationSeconds > 0 ? Math.round(durationSeconds) : null;
-      const durationLabel = validDurationSeconds ? formatDurationSummary(validDurationSeconds) : null;
+      const useTimer = Boolean(options && options.useTimer);
+      const nowMs = Date.now();
+      const today = new Date(nowMs).toDateString();
+      const completionTimestamp = new Date(nowMs).toISOString();
+      const approvalId = nowMs + Math.floor(Math.random() * 10000);
       let toastRole = null;
 
       mutateHousehold('Complete task transaction failed', (doc, { isLocal }) => {
@@ -2341,6 +2328,16 @@
           a => a.taskId === taskId && a.memberId === member.id
         );
         if (task.lastCompleted === today || alreadyPending) return null;
+
+        const nextTimers = { ...getTaskTimersMap(doc) };
+        const timerKey = String(taskId);
+        const hasTimerEntry = Object.prototype.hasOwnProperty.call(nextTimers, timerKey);
+        let validDurationSeconds = null;
+        if (useTimer && hasTimerEntry) {
+          validDurationSeconds = Math.max(1, Math.round(getTaskTimerElapsedMs(taskId, nowMs, doc) / 1000));
+        }
+        if (hasTimerEntry) delete nextTimers[timerKey];
+        const durationLabel = validDurationSeconds ? formatDurationSummary(validDurationSeconds) : null;
 
         const info = getStreakAndRewardInfo(task);
         const isAdult = member.role === 'adult';
@@ -2412,7 +2409,8 @@
             ),
             tasks: updatedTasks,
             logs: updatedLogs,
-            streakAwards: updatedAwards
+            streakAwards: updatedAwards,
+            ...(hasTimerEntry ? { taskTimers: nextTimers } : {})
           };
         }
 
@@ -2431,7 +2429,8 @@
         return {
           tasks: updatedTasks,
           logs: updatedLogs,
-          approvals: isLocal ? [...(doc.approvals || []), newApproval] : FieldValue.arrayUnion(newApproval)
+          approvals: isLocal ? [...(doc.approvals || []), newApproval] : FieldValue.arrayUnion(newApproval),
+          ...(hasTimerEntry ? { taskTimers: nextTimers } : {})
         };
       });
 
@@ -2619,6 +2618,9 @@
         if (payload[arrayKey] !== undefined && !Array.isArray(payload[arrayKey])) {
           return { valid: false, error: `Backup field "${arrayKey}" must be an array.` };
         }
+      }
+      if (payload.taskTimers !== undefined && (!payload.taskTimers || typeof payload.taskTimers !== 'object' || Array.isArray(payload.taskTimers))) {
+        return { valid: false, error: 'Backup field "taskTimers" must be an object.' };
       }
       if (payload.familyName !== undefined && typeof payload.familyName !== 'string') {
         return { valid: false, error: 'Backup field "familyName" must be a string.' };
@@ -2922,7 +2924,7 @@
         clearTaskListIdleTimer();
       }
 
-      const taskTimers = loadTaskTimers();
+      const taskTimers = getTaskTimersMap(state);
       const runningMemberIds = new Set(
         state.tasks
           .filter(t => taskTimers[String(t.id)]?.status === 'running')
