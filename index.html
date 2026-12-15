@@ -2484,7 +2484,9 @@
             ...t,
             prevStreak: t.streak || 0,
             streak: info.effectiveStreak,
-            prevLastCompleted: t.lastCompleted || null,
+            prevLastCompleted: (t.lastCompleted && t.lastCompleted !== today)
+              ? t.lastCompleted
+              : ((t.prevLastCompleted && t.prevLastCompleted !== today) ? t.prevLastCompleted : null),
             prevCompletedAt: t.completedAt || null,
             completedAt: completionTimestamp,
             lastCompleted: today,
@@ -2530,9 +2532,10 @@
 
     function handleApproval(appId, approved) {
       requireAuthUser();
+      const today = new Date().toDateString();
       mutateHousehold('Approval transaction failed', (doc, { isLocal }) => {
         const approvals = doc.approvals || [];
-        const app = approvals.find(a => a.id === appId);
+        const app = approvals.find(a => String(a.id) === String(appId));
         if (!app) return null;
 
         const targetTaskId = app.taskId;
@@ -2540,15 +2543,17 @@
         let updatedTasks = doc.tasks || [];
         let updatedLogs = Array.isArray(doc.logs) ? [...doc.logs] : [];
         let updatedAwards = Array.isArray(doc.streakAwards) ? [...doc.streakAwards] : [];
+        const nextTimers = { ...getTaskTimersMap(doc) };
+        let timersChanged = false;
 
         if (approved) {
-          const member = updatedMembers.find(m => m.id === app.memberId);
-          const task = updatedTasks.find(t => t.id === targetTaskId);
+          const member = updatedMembers.find(m => String(m.id) === String(app.memberId));
+          const task = updatedTasks.find(t => String(t.id) === String(targetTaskId));
           const mName = member ? member.name : app.memberName;
           const mRole = member ? member.role : (app.role || 'kid');
 
           updatedMembers = updatedMembers.map(m =>
-            m.id === app.memberId ? { ...m, points: (Number(m.points) || 0) + (Number(app.points) || 0) } : m
+            String(m.id) === String(app.memberId) ? { ...m, points: (Number(m.points) || 0) + (Number(app.points) || 0) } : m
           );
           updatedLogs = appendLog(updatedLogs, {
             memberName: mName,
@@ -2560,7 +2565,7 @@
           });
 
           updatedTasks = updatedTasks.map(t => {
-            if (t.id !== targetTaskId) return t;
+            if (String(t.id) !== String(targetTaskId)) return t;
             const isDaily = normalizeTaskCategory(t) === 'daily';
             let nextGoalStreak = t.goalStreak || 0;
             if (isDaily) {
@@ -2599,21 +2604,30 @@
             return { ...t, goalStreak: nextGoalStreak };
           });
         } else {
-          const member = updatedMembers.find(m => m.id === app.memberId);
-          const task = updatedTasks.find(t => t.id === targetTaskId);
+          const member = updatedMembers.find(m => String(m.id) === String(app.memberId));
+          const task = updatedTasks.find(t => String(t.id) === String(targetTaskId));
           updatedLogs = appendLog(updatedLogs, auditLogEntry(
             'Task completion rejected',
             (member ? member.name : app.memberName) + ': ' + (task ? task.name : app.taskName)
           ));
           updatedTasks = updatedTasks.map(t => {
-            if (t.id !== targetTaskId) return t;
+            if (String(t.id) !== String(targetTaskId)) return t;
+            const restoredLastCompleted = (t.prevLastCompleted && t.prevLastCompleted !== today)
+              ? t.prevLastCompleted
+              : null;
             return {
               ...t,
-              lastCompleted: t.prevLastCompleted || null,
-              completedAt: t.prevCompletedAt || null,
+              lastCompleted: restoredLastCompleted,
+              completedAt: restoredLastCompleted ? (t.prevCompletedAt || null) : null,
+              prevLastCompleted: null,
+              prevCompletedAt: null,
               streak: t.prevStreak !== undefined ? t.prevStreak : (t.streak || 0)
             };
           });
+          if (Object.prototype.hasOwnProperty.call(nextTimers, String(targetTaskId))) {
+            delete nextTimers[String(targetTaskId)];
+            timersChanged = true;
+          }
         }
 
         return {
@@ -2621,7 +2635,8 @@
           tasks: updatedTasks,
           logs: updatedLogs,
           streakAwards: updatedAwards,
-          approvals: isLocal ? approvals.filter(a => a.id !== appId) : FieldValue.arrayRemove(app)
+          approvals: approvals.filter(a => String(a.id) !== String(appId)),
+          ...(timersChanged ? { taskTimers: nextTimers } : {})
         };
       });
     }
