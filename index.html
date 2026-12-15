@@ -3201,7 +3201,7 @@
       }).join('');
     }
 
-    function renderAll() {
+    function renderHeaderAndSettings() {
       const adminBtn = document.getElementById('admin-header-btn');
       if (adminBtn) {
         const hideAdminBtn = !currentAuthUser || !householdAccessVerified || firestorePermissionDenied;
@@ -3218,7 +3218,7 @@
         document.getElementById('badge-count').innerText = '0';
         document.getElementById('header-approval-count').innerText = '0';
         document.getElementById('header-approval-flag').classList.add('hidden');
-        return;
+        return false;
       }
 
       const activeNav = document.querySelector('.nav-btn.active');
@@ -3233,8 +3233,6 @@
         s.classList.toggle('hidden', s.id !== activeSectionId);
       });
 
-      const today = new Date().toDateString();
-
       const brandTitleEl = document.getElementById('header-brand-title');
       const footerTitleEl = document.getElementById('footer-brand-title');
       const activeHubName = (state.familyName && state.familyName.trim() !== "") ? state.familyName.trim() : "Family Hub";
@@ -3244,31 +3242,6 @@
       const familyNameInput = document.getElementById('family-name-input');
       if (familyNameInput && document.activeElement !== familyNameInput) {
         familyNameInput.value = state.familyName || '';
-      }
-
-      const showCal = state.showCalendar !== false;
-      document.getElementById('show-calendar-toggle').checked = showCal;
-      document.getElementById('calendar-card-wrapper').classList.toggle('hidden', !showCal);
-
-      const calBody = document.getElementById('cal-body');
-      const calIcon = document.getElementById('cal-icon');
-      const isCalOpen = state.calVisible !== false;
-      if (calBody) calBody.classList.toggle('hidden', !isCalOpen);
-      if (calIcon) calIcon.innerText = isCalOpen ? '−' : '+';
-
-      const calSlot = document.getElementById('calendar-slot');
-      const embedUrl = normalizeCalendarUrl(state.calendarUrl);
-      if (embedUrl) {
-        if (!calSlot.querySelector('iframe') || calSlot.querySelector('iframe').getAttribute('src') !== embedUrl) {
-          calSlot.innerHTML = `<iframe src="${escapeHtml(embedUrl)}"></iframe>`;
-        }
-      } else {
-        calSlot.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:32px;">No calendar configured. Add a Google Calendar Embed URL in Settings.</p>`;
-      }
-
-      const calUrlInput = document.getElementById('cal-url-input');
-      if (calUrlInput && document.activeElement !== calUrlInput) {
-        calUrlInput.value = embedUrl || '';
       }
 
       const weatherLocInput = document.getElementById('weather-location-input');
@@ -3326,6 +3299,37 @@
         editAssigneeSelect.innerHTML = state.members.map(m => `<option value="${Number(m.id) || 0}">${escapeHtml(m.name)}</option>`).join('');
       }
 
+      return true;
+    }
+
+    function renderCalendarSection() {
+      const showCal = state.showCalendar !== false;
+      document.getElementById('show-calendar-toggle').checked = showCal;
+      document.getElementById('calendar-card-wrapper').classList.toggle('hidden', !showCal);
+
+      const calBody = document.getElementById('cal-body');
+      const calIcon = document.getElementById('cal-icon');
+      const isCalOpen = state.calVisible !== false;
+      if (calBody) calBody.classList.toggle('hidden', !isCalOpen);
+      if (calIcon) calIcon.innerText = isCalOpen ? '−' : '+';
+
+      const calSlot = document.getElementById('calendar-slot');
+      const embedUrl = normalizeCalendarUrl(state.calendarUrl);
+      if (embedUrl) {
+        if (!calSlot.querySelector('iframe') || calSlot.querySelector('iframe').getAttribute('src') !== embedUrl) {
+          calSlot.innerHTML = `<iframe src="${escapeHtml(embedUrl)}"></iframe>`;
+        }
+      } else {
+        calSlot.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:32px;">No calendar configured. Add a Google Calendar Embed URL in Settings.</p>`;
+      }
+
+      const calUrlInput = document.getElementById('cal-url-input');
+      if (calUrlInput && document.activeElement !== calUrlInput) {
+        calUrlInput.value = embedUrl || '';
+      }
+    }
+
+    function renderDashboard(today = new Date().toDateString()) {
       const tabsContainer = document.getElementById('member-tabs-container');
       const cardSlot = document.getElementById('selected-member-card-slot');
       const dashboardMembers = state.members.filter(m => m.hiddenFromDashboard !== true);
@@ -3347,187 +3351,193 @@
         cardSlot.innerHTML = '';
         lastCardSignature = '';
         cardSlot.classList.remove('show');
-      } else {
-        const tabsSignature = JSON.stringify({
-          selectedMemberId,
-          runningMemberIds: Array.from(runningMemberIds).sort((a, b) => Number(a) - Number(b)),
-          members: dashboardMembers.map(m => ({ id: m.id, name: m.name, role: m.role, points: m.points, color: m.color }))
-        });
-
-        if (tabsSignature !== lastTabsSignature) {
-          lastTabsSignature = tabsSignature;
-          tabsContainer.innerHTML = dashboardMembers.map(m => {
-            const isActive = m.id === selectedMemberId;
-            const unit = currencyMap[m.role] || '';
-            const pointsBadge = m.role !== 'adult' ? ` <span class="member-tab-badge">${Number(m.points) || 0} ${escapeHtml(unit)}</span>` : '';
-            const timerIndicator = runningMemberIds.has(m.id) ? ' ⏱' : '';
-            const memberColor = sanitizeColor(m.color, 'var(--primary)');
-            return `
-              <button type="button" class="member-tab-btn ${isActive ? 'active' : ''}" data-member-id="${Number(m.id) || 0}" style="--member-color: ${memberColor};">
-                <span>${escapeHtml(m.name)}${timerIndicator}</span>${pointsBadge}
-              </button>
-            `;
-          }).join('');
-        }
-
-        const activeMember = dashboardMembers.find(m => m.id === selectedMemberId);
-        if (activeMember) {
-          const memberTasks = getMemberTasksSorted(state.tasks, activeMember.id);
-          const pendingTaskIds = new Set(
-            (Array.isArray(state.approvals) ? state.approvals : [])
-              .filter(a => a.memberId === activeMember.id)
-              .map(a => a.taskId)
-          );
-          const memberTimerStates = memberTasks.map(t => {
-            const entry = taskTimers[String(t.id)];
-            return entry ? `${t.id}:${entry.status}:${entry.accumulatedMs || 0}:${entry.startedAt || 0}` : `${t.id}:idle`;
-          });
-          const cardSignature = JSON.stringify({
-            today,
-            activeMember,
-            memberTasks,
-            memberTimerStates,
-            pendingTaskIds: Array.from(pendingTaskIds).sort((a, b) => Number(a) - Number(b))
-          });
-
-          if (cardSignature !== lastCardSignature) {
-            lastCardSignature = cardSignature;
-            const unit = currencyMap[activeMember.role] || '';
-            const cardColor = sanitizeColor(activeMember.color, '#0d9488');
-
-            const renderDashboardTask = (t) => {
-              const isPending = pendingTaskIds.has(t.id);
-              const isApprovedDone = !isPending && t.lastCompleted === today;
-              const isLocked = isPending || isApprovedDone;
-              const itemStateClass = isPending ? 'pending' : (isApprovedDone ? 'completed' : '');
-              const btnStateClass = isPending ? 'pending-btn' : (isApprovedDone ? 'approved-btn' : '');
-              const btnLabel = isPending
-                ? '⏳ Pending'
-                : (isApprovedDone ? (activeMember.role === 'adult' ? '✓ Done' : '✓ Approved') : 'Complete');
-              const info = getStreakAndRewardInfo(t);
-              const currentGoalStreak = info.activeStreak > 0 ? (t.goalStreak || 0) : 0;
-              const pct = t.goal > 0 ? Math.min(100, Math.round((currentGoalStreak / t.goal) * 100)) : 0;
-              const streakLabel = info.isDaily && info.activeStreak > 0 ? ` • 🔥 ${info.activeStreak}d streak` : '';
-              const scheduleLabel = !info.isDaily ? ' • As Needed' : '';
-              const durationMinutes = Number(t.durationMinutes) || 0;
-              const targetLabel = durationMinutes > 0 ? ` • ⏱ ${durationMinutes} min` : '';
-              const rewardText = `${info.earned} ${unit}${streakLabel}${scheduleLabel}${targetLabel}`;
-              const taskId = Number(t.id) || 0;
-
-              let timerReadoutHtml = '';
-              let actionHtml = `<button type="button" class="btn-check ${btnStateClass}" ${isLocked ? 'disabled' : ''} onclick="completeTask(${taskId})">${btnLabel}</button>`;
-
-              if (!isLocked && durationMinutes > 0) {
-                const timerEntry = taskTimers[String(t.id)] || null;
-                const targetSeconds = durationMinutes * 60;
-                const elapsedSeconds = Math.floor(getTaskTimerElapsedMs(t.id) / 1000);
-                const reached = elapsedSeconds >= targetSeconds;
-                if (timerEntry && (timerEntry.status === 'running' || timerEntry.status === 'paused')) {
-                  const prefix = timerEntry.status === 'paused' ? '⏸ Paused: ' : (reached ? '✓ Goal reached: ' : '⏱ ');
-                  timerReadoutHtml = `<div class="timer-readout ${reached ? 'reached' : ''}" data-timer-task-id="${taskId}" data-target-seconds="${targetSeconds}">${prefix}${formatClockDuration(elapsedSeconds)} / ${formatClockDuration(targetSeconds)}</div>`;
-                  actionHtml = timerEntry.status === 'running'
-                    ? `
-                      <div class="timer-controls">
-                        <button type="button" class="btn-timer-pause" onclick="pauseTaskTimer(${taskId})">⏸ Pause</button>
-                        <button type="button" class="btn-timer-stop" onclick="stopAndCompleteTask(${taskId})">⏹ Stop &amp; Done</button>
-                      </div>
-                    `
-                    : `
-                      <div class="timer-controls">
-                        <button type="button" class="btn-timer-start" onclick="startTaskTimer(${taskId})">▶ Resume</button>
-                        <button type="button" class="btn-timer-stop" onclick="stopAndCompleteTask(${taskId})">⏹ Stop &amp; Done</button>
-                        <button type="button" class="btn-timer-reset" onclick="resetTaskTimer(${taskId})" title="Reset timer">↺</button>
-                      </div>
-                    `;
-                } else {
-                  actionHtml = `
-                    <div class="timer-controls">
-                      <button type="button" class="btn-timer-start" onclick="startTaskTimer(${taskId})">▶ Start Timer</button>
-                    </div>
-                  `;
-                }
-              }
-
-              return `
-                <div class="task-item ${itemStateClass}">
-                  <div class="task-info" style="flex:1; padding-right:14px;">
-                    <h4>${escapeHtml(t.name)}</h4>
-                    <p>${t.desc ? escapeHtml(t.desc) + ' • ' : ''}<strong>${escapeHtml(rewardText)}</strong></p>
-                    ${timerReadoutHtml}
-                    ${info.isDaily && t.goal > 0 ? `
-                      <p style="font-size:0.8rem; color:var(--primary); font-weight:700; margin-top:6px;">🎁 ${escapeHtml(t.prize || 'Streak Prize')}: ${currentGoalStreak}/${Number(t.goal) || 0} days</p>
-                      <div class="goal-bar"><div class="goal-fill" style="width:${pct}%;"></div></div>
-                    ` : ''}
-                  </div>
-                  ${actionHtml}
-                </div>
-              `;
-            };
-            const tasksHtml = memberTasks.length
-              ? renderDashboardTaskGroups(memberTasks, renderDashboardTask)
-              : `<p style="color:var(--text-muted); font-size:0.95rem; padding:12px 0;">No tasks assigned to ${escapeHtml(activeMember.name)}.</p>`;
-
-            cardSlot.innerHTML = `
-              <div class="user-card" style="border-top-color: ${cardColor};">
-                <div class="user-header">
-                  <span class="user-name">${escapeHtml(activeMember.name)}'s Task List</span>
-                  <div style="display:flex; align-items:center; gap:10px;">
-                    ${activeMember.role !== 'adult' ? `<span class="user-points" style="background:${cardColor};">${Number(activeMember.points) || 0} ${escapeHtml(unit)}</span>` : ''}
-                    <button type="button" onclick="closeSelectedMemberTaskList()" style="background:none; border:none; font-size:1.1rem; cursor:pointer; color:var(--text-muted); padding:4px 8px;" title="Close">✕</button>
-                  </div>
-                </div>
-                ${tasksHtml}
-              </div>
-            `;
-          }
-          cardSlot.classList.add('show');
-        } else {
-          cardSlot.innerHTML = '';
-          lastCardSignature = '';
-          cardSlot.classList.remove('show');
-        }
+        return;
       }
 
-      const membersTableSignature = JSON.stringify(state.members);
-      if (membersTableSignature !== lastMembersTableSignature) {
-        lastMembersTableSignature = membersTableSignature;
-        document.getElementById('member-list-body').innerHTML = state.members.map(m => {
-          const memberId = Number(m.id) || 0;
-          const memberColor = sanitizeColor(m.color, '#0d9488');
+      const tabsSignature = JSON.stringify({
+        selectedMemberId,
+        runningMemberIds: Array.from(runningMemberIds).sort((a, b) => Number(a) - Number(b)),
+        members: dashboardMembers.map(m => ({ id: m.id, name: m.name, role: m.role, points: m.points, color: m.color }))
+      });
+
+      if (tabsSignature !== lastTabsSignature) {
+        lastTabsSignature = tabsSignature;
+        tabsContainer.innerHTML = dashboardMembers.map(m => {
+          const isActive = m.id === selectedMemberId;
+          const unit = currencyMap[m.role] || '';
+          const pointsBadge = m.role !== 'adult' ? ` <span class="member-tab-badge">${Number(m.points) || 0} ${escapeHtml(unit)}</span>` : '';
+          const timerIndicator = runningMemberIds.has(m.id) ? ' ⏱' : '';
+          const memberColor = sanitizeColor(m.color, 'var(--primary)');
           return `
-          <tr>
-            <td><strong>${escapeHtml(m.name)}</strong> <span style="display:inline-block; width:12px; height:12px; border-radius:2px; background:${memberColor}; margin-left:8px; vertical-align:middle;"></span></td>
-            <td style="text-transform:capitalize;">${escapeHtml(m.role)}</td>
-            <td>${Number(m.points) || 0}</td>
-            <td style="text-align:right;">
-              <button type="button" class="btn-outline-primary" style="padding:6px 12px; font-size:0.85rem;" onclick="openEditMember(${memberId})">Edit</button>
-              <button type="button" class="btn-outline-danger" style="padding:6px 12px; font-size:0.85rem;" onclick="deleteMember(${memberId})">X</button>
-            </td>
-          </tr>
-        `;
+            <button type="button" class="member-tab-btn ${isActive ? 'active' : ''}" data-member-id="${Number(m.id) || 0}" style="--member-color: ${memberColor};">
+              <span>${escapeHtml(m.name)}${timerIndicator}</span>${pointsBadge}
+            </button>
+          `;
         }).join('');
       }
 
-      const tasksTableSignature = JSON.stringify({ members: state.members, tasks: state.tasks });
-      if (tasksTableSignature !== lastTasksTableSignature) {
-        lastTasksTableSignature = tasksTableSignature;
-        let groupedTasksHtml = '';
-        const categoryRows = (tasks) => getTaskCategoryGroups(tasks).map(group =>
-          `<tr class="group-header"><td colspan="5" style="padding-left:32px;">${escapeHtml(group.label)}<span class="group-badge">${group.tasks.length}</span></td></tr>${group.tasks.map(renderTaskRow).join('')}`
-        ).join('');
-        state.members.forEach(m => {
-          const memberTasks = getMemberTasksSorted(state.tasks, m.id);
-          const mColor = sanitizeColor(m.color, '#0d9488');
-          groupedTasksHtml += `<tr class="group-header" style="background: ${mColor}12; border-top: 2px solid ${mColor}35; border-bottom: 1px solid ${mColor}35;"><td colspan="5" style="color:var(--text);">${escapeHtml(String(m.name || '').trim())}<span class="group-badge">${memberTasks.length} ${memberTasks.length === 1 ? 'task' : 'tasks'}</span></td></tr>`;
-          groupedTasksHtml += memberTasks.length ? categoryRows(memberTasks) : `<tr><td colspan="5" style="color:var(--text-muted); font-size:0.9rem; padding-left:24px;">No tasks assigned.</td></tr>`;
+      const activeMember = dashboardMembers.find(m => m.id === selectedMemberId);
+      if (activeMember) {
+        const memberTasks = getMemberTasksSorted(state.tasks, activeMember.id);
+        const pendingTaskIds = new Set(
+          (Array.isArray(state.approvals) ? state.approvals : [])
+            .filter(a => a.memberId === activeMember.id)
+            .map(a => a.taskId)
+        );
+        const memberTimerStates = memberTasks.map(t => {
+          const entry = taskTimers[String(t.id)];
+          return entry ? `${t.id}:${entry.status}:${entry.accumulatedMs || 0}:${entry.startedAt || 0}` : `${t.id}:idle`;
         });
-        const memberIds = new Set(state.members.map(m => m.id));
-        const unassignedTasks = getMemberTasksSorted(state.tasks.filter(t => !memberIds.has(t.assigneeId)), undefined);
-        if (unassignedTasks.length) {
-          groupedTasksHtml += `<tr class="group-header" style="background: rgba(100,100,100,0.1);"><td colspan="5">Unassigned<span class="group-badge">${unassignedTasks.length}</span></td></tr>` + categoryRows(unassignedTasks);
+        const cardSignature = JSON.stringify({
+          today,
+          activeMember,
+          memberTasks,
+          memberTimerStates,
+          pendingTaskIds: Array.from(pendingTaskIds).sort((a, b) => Number(a) - Number(b))
+        });
+
+        if (cardSignature !== lastCardSignature) {
+          lastCardSignature = cardSignature;
+          const unit = currencyMap[activeMember.role] || '';
+          const cardColor = sanitizeColor(activeMember.color, '#0d9488');
+
+          const renderDashboardTask = (t) => {
+            const isPending = pendingTaskIds.has(t.id);
+            const isApprovedDone = !isPending && t.lastCompleted === today;
+            const isLocked = isPending || isApprovedDone;
+            const itemStateClass = isPending ? 'pending' : (isApprovedDone ? 'completed' : '');
+            const btnStateClass = isPending ? 'pending-btn' : (isApprovedDone ? 'approved-btn' : '');
+            const btnLabel = isPending
+              ? '⏳ Pending'
+              : (isApprovedDone ? (activeMember.role === 'adult' ? '✓ Done' : '✓ Approved') : 'Complete');
+            const info = getStreakAndRewardInfo(t);
+            const currentGoalStreak = info.activeStreak > 0 ? (t.goalStreak || 0) : 0;
+            const pct = t.goal > 0 ? Math.min(100, Math.round((currentGoalStreak / t.goal) * 100)) : 0;
+            const streakLabel = info.isDaily && info.activeStreak > 0 ? ` • 🔥 ${info.activeStreak}d streak` : '';
+            const scheduleLabel = !info.isDaily ? ' • As Needed' : '';
+            const durationMinutes = Number(t.durationMinutes) || 0;
+            const targetLabel = durationMinutes > 0 ? ` • ⏱ ${durationMinutes} min` : '';
+            const rewardText = `${info.earned} ${unit}${streakLabel}${scheduleLabel}${targetLabel}`;
+            const taskId = Number(t.id) || 0;
+
+            let timerReadoutHtml = '';
+            let actionHtml = `<button type="button" class="btn-check ${btnStateClass}" ${isLocked ? 'disabled' : ''} onclick="completeTask(${taskId})">${btnLabel}</button>`;
+
+            if (!isLocked && durationMinutes > 0) {
+              const timerEntry = taskTimers[String(t.id)] || null;
+              const targetSeconds = durationMinutes * 60;
+              const elapsedSeconds = Math.floor(getTaskTimerElapsedMs(t.id) / 1000);
+              const reached = elapsedSeconds >= targetSeconds;
+              if (timerEntry && (timerEntry.status === 'running' || timerEntry.status === 'paused')) {
+                const prefix = timerEntry.status === 'paused' ? '⏸ Paused: ' : (reached ? '✓ Goal reached: ' : '⏱ ');
+                timerReadoutHtml = `<div class="timer-readout ${reached ? 'reached' : ''}" data-timer-task-id="${taskId}" data-target-seconds="${targetSeconds}">${prefix}${formatClockDuration(elapsedSeconds)} / ${formatClockDuration(targetSeconds)}</div>`;
+                actionHtml = timerEntry.status === 'running'
+                  ? `
+                    <div class="timer-controls">
+                      <button type="button" class="btn-timer-pause" onclick="pauseTaskTimer(${taskId})">⏸ Pause</button>
+                      <button type="button" class="btn-timer-stop" onclick="stopAndCompleteTask(${taskId})">⏹ Stop &amp; Done</button>
+                    </div>
+                  `
+                  : `
+                    <div class="timer-controls">
+                      <button type="button" class="btn-timer-start" onclick="startTaskTimer(${taskId})">▶ Resume</button>
+                      <button type="button" class="btn-timer-stop" onclick="stopAndCompleteTask(${taskId})">⏹ Stop &amp; Done</button>
+                      <button type="button" class="btn-timer-reset" onclick="resetTaskTimer(${taskId})" title="Reset timer">↺</button>
+                    </div>
+                  `;
+              } else {
+                actionHtml = `
+                  <div class="timer-controls">
+                    <button type="button" class="btn-timer-start" onclick="startTaskTimer(${taskId})">▶ Start Timer</button>
+                  </div>
+                `;
+              }
+            }
+
+            return `
+              <div class="task-item ${itemStateClass}">
+                <div class="task-info" style="flex:1; padding-right:14px;">
+                  <h4>${escapeHtml(t.name)}</h4>
+                  <p>${t.desc ? escapeHtml(t.desc) + ' • ' : ''}<strong>${escapeHtml(rewardText)}</strong></p>
+                  ${timerReadoutHtml}
+                  ${info.isDaily && t.goal > 0 ? `
+                    <p style="font-size:0.8rem; color:var(--primary); font-weight:700; margin-top:6px;">🎁 ${escapeHtml(t.prize || 'Streak Prize')}: ${currentGoalStreak}/${Number(t.goal) || 0} days</p>
+                    <div class="goal-bar"><div class="goal-fill" style="width:${pct}%;"></div></div>
+                  ` : ''}
+                </div>
+                ${actionHtml}
+              </div>
+            `;
+          };
+          const tasksHtml = memberTasks.length
+            ? renderDashboardTaskGroups(memberTasks, renderDashboardTask)
+            : `<p style="color:var(--text-muted); font-size:0.95rem; padding:12px 0;">No tasks assigned to ${escapeHtml(activeMember.name)}.</p>`;
+
+          cardSlot.innerHTML = `
+            <div class="user-card" style="border-top-color: ${cardColor};">
+              <div class="user-header">
+                <span class="user-name">${escapeHtml(activeMember.name)}'s Task List</span>
+                <div style="display:flex; align-items:center; gap:10px;">
+                  ${activeMember.role !== 'adult' ? `<span class="user-points" style="background:${cardColor};">${Number(activeMember.points) || 0} ${escapeHtml(unit)}</span>` : ''}
+                  <button type="button" onclick="closeSelectedMemberTaskList()" style="background:none; border:none; font-size:1.1rem; cursor:pointer; color:var(--text-muted); padding:4px 8px;" title="Close">✕</button>
+                </div>
+              </div>
+              ${tasksHtml}
+            </div>
+          `;
         }
-        document.getElementById('task-list-body').innerHTML = groupedTasksHtml || `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No tasks configured yet.</td></tr>`;
+        cardSlot.classList.add('show');
+      } else {
+        cardSlot.innerHTML = '';
+        lastCardSignature = '';
+        cardSlot.classList.remove('show');
       }
+    }
+
+    function renderAdminMembers() {
+      const membersTableSignature = JSON.stringify(state.members);
+      if (membersTableSignature === lastMembersTableSignature) return;
+      lastMembersTableSignature = membersTableSignature;
+      document.getElementById('member-list-body').innerHTML = state.members.map(m => {
+        const memberId = Number(m.id) || 0;
+        const memberColor = sanitizeColor(m.color, '#0d9488');
+        return `
+        <tr>
+          <td><strong>${escapeHtml(m.name)}</strong> <span style="display:inline-block; width:12px; height:12px; border-radius:2px; background:${memberColor}; margin-left:8px; vertical-align:middle;"></span></td>
+          <td style="text-transform:capitalize;">${escapeHtml(m.role)}</td>
+          <td>${Number(m.points) || 0}</td>
+          <td style="text-align:right;">
+            <button type="button" class="btn-outline-primary" style="padding:6px 12px; font-size:0.85rem;" onclick="openEditMember(${memberId})">Edit</button>
+            <button type="button" class="btn-outline-danger" style="padding:6px 12px; font-size:0.85rem;" onclick="deleteMember(${memberId})">X</button>
+          </td>
+        </tr>
+      `;
+      }).join('');
+    }
+
+    function renderAdminTasks() {
+      const tasksTableSignature = JSON.stringify({ members: state.members, tasks: state.tasks });
+      if (tasksTableSignature === lastTasksTableSignature) return;
+      lastTasksTableSignature = tasksTableSignature;
+      let groupedTasksHtml = '';
+      const categoryRows = (tasks) => getTaskCategoryGroups(tasks).map(group =>
+        `<tr class="group-header"><td colspan="5" style="padding-left:32px;">${escapeHtml(group.label)}<span class="group-badge">${group.tasks.length}</span></td></tr>${group.tasks.map(renderTaskRow).join('')}`
+      ).join('');
+      state.members.forEach(m => {
+        const memberTasks = getMemberTasksSorted(state.tasks, m.id);
+        const mColor = sanitizeColor(m.color, '#0d9488');
+        groupedTasksHtml += `<tr class="group-header" style="background: ${mColor}12; border-top: 2px solid ${mColor}35; border-bottom: 1px solid ${mColor}35;"><td colspan="5" style="color:var(--text);">${escapeHtml(String(m.name || '').trim())}<span class="group-badge">${memberTasks.length} ${memberTasks.length === 1 ? 'task' : 'tasks'}</span></td></tr>`;
+        groupedTasksHtml += memberTasks.length ? categoryRows(memberTasks) : `<tr><td colspan="5" style="color:var(--text-muted); font-size:0.9rem; padding-left:24px;">No tasks assigned.</td></tr>`;
+      });
+      const memberIds = new Set(state.members.map(m => m.id));
+      const unassignedTasks = getMemberTasksSorted(state.tasks.filter(t => !memberIds.has(t.assigneeId)), undefined);
+      if (unassignedTasks.length) {
+        groupedTasksHtml += `<tr class="group-header" style="background: rgba(100,100,100,0.1);"><td colspan="5">Unassigned<span class="group-badge">${unassignedTasks.length}</span></td></tr>` + categoryRows(unassignedTasks);
+      }
+      document.getElementById('task-list-body').innerHTML = groupedTasksHtml || `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No tasks configured yet.</td></tr>`;
+    }
+
+    function renderApprovals() {
       const waitingCount = state.approvals.length;
       document.getElementById('badge-count').innerText = waitingCount;
       const adminHomeApprovalCount = document.getElementById('admin-home-approval-count');
@@ -3541,40 +3551,48 @@
         approvals: state.approvals,
         taskDurations: state.tasks.map(t => ({ id: t.id, durationMinutes: Number(t.durationMinutes) || 0 }))
       });
-      if (approvalsSignature !== lastApprovalsSignature) {
-        lastApprovalsSignature = approvalsSignature;
-        document.getElementById('approval-list-body').innerHTML = waitingCount ? state.approvals.map(a => {
-          const appId = Number(a.id) || 0;
-          const matchedTask = state.tasks.find(t => t.id === a.taskId);
-          const requiredMinutes = Math.max(0, Number(a.targetDurationMinutes ?? matchedTask?.durationMinutes) || 0);
-          const actualSeconds = Number(a.durationSeconds) || 0;
-          const actualLabel = a.durationLabel || (actualSeconds > 0 ? formatDurationSummary(actualSeconds) : '');
-          let durationNote = '';
-          if (actualLabel && requiredMinutes > 0) {
-            const metTarget = actualSeconds >= requiredMinutes * 60;
-            const pillClass = metTarget ? 'claimed' : 'unclaimed';
-            const prefix = metTarget ? '✓' : '⏱';
-            durationNote = ` <span class="status-pill ${pillClass}" style="margin-left:6px;">${prefix} ${escapeHtml(actualLabel)} / ${requiredMinutes}m required</span>`;
-          } else if (actualLabel) {
-            durationNote = ` <span class="status-pill unclaimed" style="margin-left:6px;">⏱ ${escapeHtml(actualLabel)}</span>`;
-          } else if (requiredMinutes > 0) {
-            durationNote = ` <span class="status-pill unclaimed" style="margin-left:6px;">⏱ 0m / ${requiredMinutes}m required</span>`;
-          }
-          return `
-          <tr>
-            <td><strong>${escapeHtml(a.memberName)}</strong></td>
-            <td>${escapeHtml(a.taskName)}${durationNote}</td>
-            <td style="white-space:nowrap; color:var(--text-muted);">${escapeHtml(formatTimestamp(a.completedAt || a.timestamp) || '—')}</td>
-            <td>+${Number(a.points) || 0}</td>
-            <td style="text-align:right;">
-              <button type="button" class="btn-check" style="padding:8px 14px; font-size:0.88rem;" onclick="handleApproval(${appId}, true)">Approve</button>
-              <button type="button" class="btn-outline-danger" style="padding:6px 12px; font-size:0.88rem;" onclick="handleApproval(${appId}, false)">Reject</button>
-            </td>
-          </tr>
-        `;
-        }).join('') : `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No pending approvals.</td></tr>`;
-      }
+      if (approvalsSignature === lastApprovalsSignature) return;
+      lastApprovalsSignature = approvalsSignature;
+      document.getElementById('approval-list-body').innerHTML = waitingCount ? state.approvals.map(a => {
+        const appId = Number(a.id) || 0;
+        const matchedTask = state.tasks.find(t => t.id === a.taskId);
+        const requiredMinutes = Math.max(0, Number(a.targetDurationMinutes ?? matchedTask?.durationMinutes) || 0);
+        const actualSeconds = Number(a.durationSeconds) || 0;
+        const actualLabel = a.durationLabel || (actualSeconds > 0 ? formatDurationSummary(actualSeconds) : '');
+        let durationNote = '';
+        if (actualLabel && requiredMinutes > 0) {
+          const metTarget = actualSeconds >= requiredMinutes * 60;
+          const pillClass = metTarget ? 'claimed' : 'unclaimed';
+          const prefix = metTarget ? '✓' : '⏱';
+          durationNote = ` <span class="status-pill ${pillClass}" style="margin-left:6px;">${prefix} ${escapeHtml(actualLabel)} / ${requiredMinutes}m required</span>`;
+        } else if (actualLabel) {
+          durationNote = ` <span class="status-pill unclaimed" style="margin-left:6px;">⏱ ${escapeHtml(actualLabel)}</span>`;
+        } else if (requiredMinutes > 0) {
+          durationNote = ` <span class="status-pill unclaimed" style="margin-left:6px;">⏱ 0m / ${requiredMinutes}m required</span>`;
+        }
+        return `
+        <tr>
+          <td><strong>${escapeHtml(a.memberName)}</strong></td>
+          <td>${escapeHtml(a.taskName)}${durationNote}</td>
+          <td style="white-space:nowrap; color:var(--text-muted);">${escapeHtml(formatTimestamp(a.completedAt || a.timestamp) || '—')}</td>
+          <td>+${Number(a.points) || 0}</td>
+          <td style="text-align:right;">
+            <button type="button" class="btn-check" style="padding:8px 14px; font-size:0.88rem;" onclick="handleApproval(${appId}, true)">Approve</button>
+            <button type="button" class="btn-outline-danger" style="padding:6px 12px; font-size:0.88rem;" onclick="handleApproval(${appId}, false)">Reject</button>
+          </td>
+        </tr>
+      `;
+      }).join('') : `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No pending approvals.</td></tr>`;
+    }
 
+    function renderAll() {
+      if (!renderHeaderAndSettings()) return;
+      const today = new Date().toDateString();
+      renderCalendarSection();
+      renderDashboard(today);
+      renderAdminMembers();
+      renderAdminTasks();
+      renderApprovals();
       renderLogsSection();
       renderStreakAwardsSection();
     }
