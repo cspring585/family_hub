@@ -45,15 +45,23 @@ For Firebase Hosting:
 firebase login
 firebase use <your-firebase-project-id>
 firebase deploy
+firebase deploy --only firestore:rules
+```
+
+To run the unit and Firestore security rules tests locally:
+
+```bash
+node --test tests/logic.test.js
+firebase emulators:exec --only firestore --project family-calendar-34850 "node --test tests/firestore.rules.test.js"
 ```
 
 ## Security
 
-The Firebase configuration embedded in `index.html` identifies your Firebase project; it is not an administrative secret. Data access must be protected with Firebase Authentication and appropriately configured Firestore Security Rules.
+The Firebase configuration embedded in `index.html` identifies your Firebase project; it is not an administrative secret. Data access is enforced by `firestore.rules` using Firebase Authentication and verified Google account allowlisting.
 
 Before production use:
 
-- Restrict Firestore reads and writes with tested security rules
+- Deploy and keep `firestore.rules` in sync with `firebase deploy --only firestore:rules`
 - Verify that only approved Google accounts can access household data
 - Use privileged operations only through trusted server-side code
 - Validate user input before storing it
@@ -71,7 +79,7 @@ Signed-in family administrators can use the Hub Settings panel to export a JSON 
 - [x] Firebase cloud synchronization
 - [x] Google Calendar integration
 - [x] Installable PWA shell
-- [ ] Hardened remote access and server-side authorization
+- [x] Version-controlled & tested Firestore security rules
 - [x] Opt-in parent Web Notifications (when open or backgrounded)
 
 ## Project structure
@@ -81,8 +89,10 @@ Signed-in family administrators can use the Hub Settings panel to export a JSON 
 - `logic.js` — pure household, streak, timer, weather, backup, and notification logic
 - `app.js` — client state, Firebase sync, notification controller, and DOM renderers
 - `sw.js` — service-worker cache, offline shell, and notification click handling
+- `firestore.rules` — Cloud Firestore security rules
 - `tests/logic.test.js` — zero-dependency unit tests (`node --test`)
+- `tests/firestore.rules.test.js` — Firestore emulator security rules tests
 - `manifest.json` — PWA installation metadata
-- `firebase.json` — Firebase Hosting configuration
+- `firebase.json` — Firebase Hosting & Firestore rules configuration
 - `.firebaserc` — local Firebase project mapping
 - `icon.svg`, `icon-192.png`, `icon-512.png` — app icons
