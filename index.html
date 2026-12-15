@@ -905,7 +905,7 @@
       </div>
       <div class="topbar-right">
         <div class="weather-wrap" id="weather-wrap">
-          <button type="button" id="weather-pill" class="weather-pill hidden" onclick="toggleWeatherMode()" title="Tap to switch between Temperature, Rain, and Hourly Forecast"></button>
+          <button type="button" id="weather-pill" class="weather-pill hidden" onclick="toggleWeatherMode(event)" title="Tap to switch between Temperature, Rain, and Hourly Forecast"></button>
           <div id="weather-hourly-popover" class="weather-hourly-popover hidden"></div>
         </div>
         <div id="clock"></div>
@@ -2727,7 +2727,8 @@
       };
     }
 
-    function closeWeatherHourlyPopover() {
+    function closeWeatherHourlyPopover(e) {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
       if (weatherViewMode === 'hourly') {
         weatherViewMode = 'temp';
         localStorage.setItem('familyHubWeatherMode', weatherViewMode);
@@ -2779,7 +2780,7 @@
           popover.innerHTML = `
             <div class="weather-hourly-header">
               <span>${escapeHtml(loc.label || 'Hourly Forecast')}</span>
-              <button type="button" onclick="closeWeatherHourlyPopover()" style="background:none; border:none; color:var(--text-muted); font-size:0.95rem; padding:2px 6px;" title="Close">✕</button>
+              <button type="button" onclick="closeWeatherHourlyPopover(event)" style="background:none; border:none; color:var(--text-muted); font-size:0.95rem; padding:2px 6px;" title="Close">✕</button>
             </div>
             <div class="weather-hourly-list">${rows}</div>
           `;
@@ -2792,7 +2793,8 @@
       }
     }
 
-    function toggleWeatherMode() {
+    function toggleWeatherMode(e) {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
       if (weatherViewMode === 'temp') weatherViewMode = 'rain';
       else if (weatherViewMode === 'rain') weatherViewMode = 'hourly';
       else weatherViewMode = 'temp';
@@ -2803,7 +2805,8 @@
     document.addEventListener('click', (e) => {
       if (weatherViewMode !== 'hourly') return;
       const wrap = document.getElementById('weather-wrap');
-      if (wrap && !wrap.contains(e.target)) {
+      const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+      if (wrap && !wrap.contains(e.target) && !path.includes(wrap)) {
         closeWeatherHourlyPopover();
       }
     });
