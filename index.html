@@ -1583,7 +1583,7 @@
             Object.prototype.hasOwnProperty.call(rawData, 'sitePassword')
           );
           state = migrateLegacyFields({ ...state, ...rawData });
-          localStorage.setItem('familyHubData', JSON.stringify(state));
+          persistLocalState();
           const loginLogged = recordLoginIfNeeded();
           if (hadLegacyKeys || loginLogged) {
             saveFullDocument();
@@ -1667,6 +1667,15 @@
       return migrated;
     }
 
+    function persistLocalState() {
+      localStorage.setItem('familyHubData', JSON.stringify(state));
+    }
+
+    function commitLocalState() {
+      persistLocalState();
+      renderAll();
+    }
+
     function runFirestoreWrite(context, writeFn) {
       pendingLocalWrites++;
       let failedErr = null;
@@ -1690,8 +1699,7 @@
             familyDocRef.get().then((snap) => {
               if (snap.exists && pendingLocalWrites === 0) {
                 state = migrateLegacyFields({ ...state, ...snap.data() });
-                localStorage.setItem('familyHubData', JSON.stringify(state));
-                renderAll();
+                commitLocalState();
               }
             }).catch((syncErr) => console.error('Re-sync after write error failed:', syncErr));
           }
@@ -1704,8 +1712,7 @@
       if (!localPatch) return;
 
       Object.assign(state, localPatch);
-      localStorage.setItem('familyHubData', JSON.stringify(state));
-      renderAll();
+      commitLocalState();
 
       runFirestoreWrite(context, () =>
         db.runTransaction(async (tx) => {
@@ -1733,8 +1740,7 @@
         recordAudit(action, auditDetails || keys.join(', '));
         patch.logs = state.logs;
       }
-      localStorage.setItem('familyHubData', JSON.stringify(state));
-      renderAll();
+      commitLocalState();
       runFirestoreWrite('Firebase atomic update error', () =>
         familyDocRef.update(patch).catch((err) => {
           if (err && err.code === 'not-found') return familyDocRef.set(state);
@@ -1746,8 +1752,7 @@
     function saveFullDocument(auditAction = null, auditDetails = '') {
       requireAuthUser();
       if (auditAction) recordAudit(auditAction, auditDetails);
-      localStorage.setItem('familyHubData', JSON.stringify(state));
-      renderAll();
+      commitLocalState();
       runFirestoreWrite('Firebase save error', () => familyDocRef.set(state));
     }
 
@@ -1780,17 +1785,21 @@
     /* -------------------------------------------------------------------------
        ADMIN AUTHENTICATION & NAVIGATION
     ------------------------------------------------------------------------- */
+    function openAdminLoginModal(redirectSection = null) {
+      redirectAfterLogin = redirectSection;
+      document.getElementById('admin-login-user').value = '';
+      document.getElementById('admin-login-pass').value = '';
+      document.getElementById('admin-login-modal').style.display = 'flex';
+      setTimeout(() => document.getElementById('admin-login-user').focus(), 50);
+    }
+
     function handleApprovalFlagClick() {
       if (isUnlocked) {
         document.getElementById('sidebar').classList.add('visible');
         syncSidebarLayout(true);
         showSection('admin-approvals', document.getElementById('nav-approvals'));
       } else {
-        redirectAfterLogin = 'admin-approvals';
-        document.getElementById('admin-login-user').value = '';
-        document.getElementById('admin-login-pass').value = '';
-        document.getElementById('admin-login-modal').style.display = 'flex';
-        setTimeout(() => document.getElementById('admin-login-user').focus(), 50);
+        openAdminLoginModal('admin-approvals');
       }
     }
 
@@ -1800,11 +1809,7 @@
         sidebar.classList.toggle('visible');
         syncSidebarLayout(sidebar.classList.contains('visible'));
       } else {
-        redirectAfterLogin = null;
-        document.getElementById('admin-login-user').value = '';
-        document.getElementById('admin-login-pass').value = '';
-        document.getElementById('admin-login-modal').style.display = 'flex';
-        setTimeout(() => document.getElementById('admin-login-user').focus(), 50);
+        openAdminLoginModal(null);
       }
     }
 
