@@ -265,6 +265,21 @@ html[data-theme="dark"] .approval-flag { color: #fbbf24; background: rgba(245, 1
   50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
 }
 
+.offline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--danger);
+  border: 1.5px solid rgba(239, 68, 68, 0.35);
+  font-size: 0.84rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+html[data-theme="dark"] .offline-pill { color: #fda4af; background: rgba(244, 63, 94, 0.18); }
+
 .btn-admin-header {
   background: var(--primary);
   color: white;
@@ -797,6 +812,7 @@ tr.group-header td {
   #clock { display: none; }
   .weather-pill { padding: 6px 9px; font-size: 0.78rem; }
   .weather-pill-sub { display: none; }
+  .offline-pill { padding: 5px 8px; font-size: 0.76rem; }
   .approval-flag { padding: 6px 10px; font-size: 0.78rem; gap: 4px; }
   .btn-theme-toggle { width: 36px; height: 36px; font-size: 1rem; }
   .btn-admin-header { padding: 8px 12px; font-size: 0.84rem; }
