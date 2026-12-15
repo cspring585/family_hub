@@ -65,6 +65,11 @@ if (!firebase.apps.length) {
 const auth = firebase.auth();
 const googleProvider = new firebase.auth.GoogleAuthProvider();
 const db = firebase.firestore();
+if (typeof db.enablePersistence === 'function') {
+  db.enablePersistence({ synchronizeTabs: true }).catch((err) => {
+    console.warn('Firestore offline persistence unavailable:', err && err.code ? err.code : err);
+  });
+}
 const FieldValue = firebase.firestore.FieldValue;
 const familyDocRef = db.collection("households").doc("spring_family");
 
@@ -251,10 +256,11 @@ function startHouseholdListener() {
   householdAccessVerified = false;
 
   unsubscribeHousehold = familyDocRef.onSnapshot((doc) => {
-    if (pendingLocalWrites > 0 || doc.metadata.hasPendingWrites) {
+    if (householdAccessVerified && (pendingLocalWrites > 0 || doc.metadata.hasPendingWrites)) {
       return;
     }
 
+    const isCachedSnapshot = Boolean(doc.metadata && doc.metadata.fromCache);
     firestorePermissionDenied = false;
     householdAccessVerified = true;
 
@@ -272,8 +278,8 @@ function startHouseholdListener() {
       if (isUnlocked && normalizeAutoLockMinutes(state.adminAutoLockMinutes) !== prevAutoLockMins) {
         scheduleAdminIdleLock();
       }
-      const loginLogged = recordLoginIfNeeded();
-      if (hadLegacyKeys || loginLogged) {
+      const loginLogged = (!isCachedSnapshot && navigator.onLine !== false) ? recordLoginIfNeeded() : false;
+      if (!isCachedSnapshot && navigator.onLine !== false && (hadLegacyKeys || loginLogged)) {
         saveFullDocument();
         return;
       }
@@ -284,9 +290,14 @@ function startHouseholdListener() {
       if (localBackup) {
         state = migrateLegacyFields({ ...state, ...localBackup });
       }
-      recordLoginIfNeeded();
-      saveFullDocument();
-      checkSiteGate();
+      if (!isCachedSnapshot && navigator.onLine !== false) {
+        recordLoginIfNeeded();
+        saveFullDocument();
+        checkSiteGate();
+      } else {
+        checkSiteGate();
+        renderAll();
+      }
     }
   }, (err) => {
     console.error('Firestore listener error:', err);
@@ -326,7 +337,7 @@ function runFirestoreWrite(context, writeFn) {
     })
     .finally(() => {
       pendingLocalWrites = Math.max(0, pendingLocalWrites - 1);
-      if (failedErr && (!failedErr.code || failedErr.code !== 'permission-denied') && pendingLocalWrites === 0 && auth.currentUser) {
+      if (failedErr && (!failedErr.code || failedErr.code !== 'permission-denied') && pendingLocalWrites === 0 && auth.currentUser && navigator.onLine !== false) {
         familyDocRef.get().then((snap) => {
           if (snap.exists && pendingLocalWrites === 0) {
             state = migrateLegacyFields({ ...state, ...snap.data() });
@@ -339,14 +350,25 @@ function runFirestoreWrite(context, writeFn) {
 
 function mutateHousehold(context, buildPatch) {
   requireAuthUser();
+  const baseState = { ...state };
   const localPatch = buildPatch(state, { isLocal: true });
   if (!localPatch) return;
 
   Object.assign(state, localPatch);
   commitLocalState();
 
-  runFirestoreWrite(context, () =>
-    db.runTransaction(async (tx) => {
+  const queueOfflineUpdate = () => {
+    const fallbackPatch = buildPatch(baseState, { isLocal: false });
+    return (fallbackPatch && Object.keys(fallbackPatch).length > 0)
+      ? familyDocRef.update(fallbackPatch)
+      : Promise.resolve();
+  };
+
+  runFirestoreWrite(context, () => {
+    if (navigator.onLine === false) {
+      return queueOfflineUpdate();
+    }
+    return db.runTransaction(async (tx) => {
       const snap = await tx.get(familyDocRef);
       if (!snap.exists) return;
       const serverData = migrateLegacyFields({ ...snap.data() });
@@ -354,8 +376,13 @@ function mutateHousehold(context, buildPatch) {
       if (serverPatch && Object.keys(serverPatch).length > 0) {
         tx.update(familyDocRef, serverPatch);
       }
-    })
-  );
+    }).catch((err) => {
+      if (err && (err.code === 'unavailable' || navigator.onLine === false)) {
+        return queueOfflineUpdate();
+      }
+      throw err;
+    });
+  });
 }
 
 function updateFields(patchObj, auditAction = null, auditDetails = '') {
@@ -1939,8 +1966,22 @@ function updateClock() {
   }
 }
 
+function syncNetworkStatus() {
+  const pill = document.getElementById('offline-pill');
+  if (!pill) return;
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  pill.classList.toggle('hidden', !isOffline);
+}
+
+window.addEventListener('online', () => {
+  syncNetworkStatus();
+  showToast('adult', 'Back online — syncing queued changes.');
+});
+window.addEventListener('offline', syncNetworkStatus);
+
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
+    syncNetworkStatus();
     updateClock();
   }
 });
@@ -1962,6 +2003,7 @@ auth.onAuthStateChanged((user) => {
   renderAll();
 });
 
+syncNetworkStatus();
 checkSiteGate();
 setInterval(updateClock, 1000);
 updateClock();
