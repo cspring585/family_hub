@@ -116,6 +116,8 @@ let lastStreakAwardsSignature = '';
 let lastLoggedLoginUid = null;
 let lastRenderedDate = new Date().toDateString();
 let toastTimer = null;
+let prizeBannerTimer = null;
+let confirmModalResolver = null;
 let taskListIdleTimer = null;
 const TASK_LIST_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
 let adminIdleTimer = null;
@@ -388,6 +390,46 @@ function saveFullDocument(auditAction = null, auditDetails = '') {
 function closeModals() {
   document.querySelectorAll('.modal-overlay').forEach(m => m.style.display = 'none');
   redirectAfterLogin = null;
+  if (confirmModalResolver) {
+    const resolve = confirmModalResolver;
+    confirmModalResolver = null;
+    resolve(false);
+  }
+}
+
+function resolveConfirmModal(confirmed) {
+  const modal = document.getElementById('confirm-modal');
+  if (modal) modal.style.display = 'none';
+  if (confirmModalResolver) {
+    const resolve = confirmModalResolver;
+    confirmModalResolver = null;
+    resolve(Boolean(confirmed));
+  }
+}
+
+function requestConfirm({ title = 'Confirm Action', message, confirmLabel = 'Confirm', danger = true } = {}) {
+  const modal = document.getElementById('confirm-modal');
+  const titleEl = document.getElementById('confirm-modal-title');
+  const msgEl = document.getElementById('confirm-modal-message');
+  const acceptBtn = document.getElementById('confirm-modal-accept-btn');
+  if (!modal || !titleEl || !msgEl || !acceptBtn) return Promise.resolve(false);
+
+  if (confirmModalResolver) {
+    const prevResolve = confirmModalResolver;
+    confirmModalResolver = null;
+    prevResolve(false);
+  }
+
+  titleEl.textContent = title;
+  msgEl.textContent = message || '';
+  acceptBtn.textContent = confirmLabel;
+  acceptBtn.className = danger ? 'btn-outline-danger' : 'btn-outline-primary';
+  modal.style.display = 'flex';
+  setTimeout(() => acceptBtn.focus(), 30);
+
+  return new Promise((resolve) => {
+    confirmModalResolver = resolve;
+  });
 }
 
 function syncSidebarLayout(isOpen) {
@@ -466,7 +508,7 @@ function submitAdminLogin() {
     }
     renderAll();
   } else {
-    alert("Invalid username or password.");
+    showToast('adult', 'Invalid username or password.', true);
   }
 }
 
@@ -523,6 +565,27 @@ function showToast(role, customText, isError = false) {
   }, isError ? 4500 : 2500);
 }
 
+function dismissPrizeBanner() {
+  const banner = document.getElementById('prize-banner');
+  if (banner) banner.classList.add('hidden');
+  if (prizeBannerTimer) {
+    clearTimeout(prizeBannerTimer);
+    prizeBannerTimer = null;
+  }
+}
+
+function showPrizeBanner(message) {
+  const banner = document.getElementById('prize-banner');
+  const textEl = document.getElementById('prize-banner-text');
+  if (!banner || !textEl) return;
+  textEl.textContent = message;
+  banner.classList.remove('hidden');
+  if (prizeBannerTimer) clearTimeout(prizeBannerTimer);
+  prizeBannerTimer = setTimeout(() => {
+    dismissPrizeBanner();
+  }, 7000);
+}
+
 /* -------------------------------------------------------------------------
    MEMBER MANAGEMENT, BONUS POINTS & STREAK AWARDS (ATOMIC UPDATES)
 ------------------------------------------------------------------------- */
@@ -531,17 +594,23 @@ function addMember() {
   const name = document.getElementById('m-name').value.trim();
   const role = document.getElementById('m-role').value;
   const color = document.getElementById('m-color').value;
-  if (!name) return alert("Enter a member name.");
+  if (!name) return showToast('adult', 'Enter a member name.', true);
   const newMember = { id: Date.now(), name, role, points: 0, color: color || '#0d9488' };
   state.members.push(newMember);
   document.getElementById('m-name').value = '';
   updateFields({ members: FieldValue.arrayUnion(newMember) }, 'User added', name);
 }
 
-function deleteMember(id) {
+async function deleteMember(id) {
   requireAuthUser();
-  if (!confirm("Delete this member and their tasks?")) return;
   const removedMember = state.members.find(m => m.id === id);
+  const confirmed = await requestConfirm({
+    title: 'Delete Member',
+    message: `Delete ${removedMember?.name || 'this member'} and all of their tasks?`,
+    confirmLabel: 'Delete',
+    danger: true
+  });
+  if (!confirmed) return;
   state.members = state.members.filter(m => m.id !== id);
   state.tasks = state.tasks.filter(t => t.assigneeId !== id);
   if (selectedMemberId === id) selectedMemberId = null;
@@ -591,8 +660,8 @@ function giveBonusPoints() {
   const delta = parseInt(document.getElementById('bonus-points-input').value, 10);
   const reason = document.getElementById('bonus-reason-input').value.trim();
 
-  if (!memberId) return alert("Please select a member.");
-  if (Number.isNaN(delta) || delta === 0) return alert("Please enter a non zero point amount.");
+  if (!memberId) return showToast('adult', 'Please select a member.', true);
+  if (Number.isNaN(delta) || delta === 0) return showToast('adult', 'Please enter a non-zero point amount.', true);
 
   const member = state.members.find(m => m.id === memberId);
   if (!member) return;
@@ -648,9 +717,9 @@ function awardOneOffTask() {
   const taskName = document.getElementById('oneoff-task-name').value.trim();
   const amount = parseInt(document.getElementById('oneoff-amount-input').value, 10);
 
-  if (!memberId) return alert("Please select a family member.");
-  if (!taskName) return alert("Please enter a name for the one-off task.");
-  if (Number.isNaN(amount) || amount <= 0) return alert("Please enter a positive number of tokens or minutes.");
+  if (!memberId) return showToast('adult', 'Please select a family member.', true);
+  if (!taskName) return showToast('adult', 'Please enter a name for the one-off task.', true);
+  if (Number.isNaN(amount) || amount <= 0) return showToast('adult', 'Please enter a positive number of tokens or minutes.', true);
 
   const member = state.members.find(m => m.id === memberId);
   if (!member) return;
@@ -702,17 +771,29 @@ function toggleStreakAwardClaimed(awardId) {
   }));
 }
 
-function clearActivityLog() {
+async function clearActivityLog() {
   requireAuthUser();
-  if (!confirm("Clear the entire Activity Log?")) return;
+  const confirmed = await requestConfirm({
+    title: 'Clear Activity Log',
+    message: 'Clear the entire Activity Log? This cannot be undone.',
+    confirmLabel: 'Clear Log',
+    danger: true
+  });
+  if (!confirmed) return;
   state.logs = appendLog([], auditLogEntry('Activity log cleared', 'Previous activity entries were cleared.'));
   lastLogsSignature = '';
   updateFields({ logs: state.logs });
 }
 
-function clearAllPoints() {
+async function clearAllPoints() {
   requireAuthUser();
-  if (!confirm("Reset all member point balances to 0?")) return;
+  const confirmed = await requestConfirm({
+    title: 'Reset All Balances',
+    message: 'Reset all member point balances to 0?',
+    confirmLabel: 'Reset Balances',
+    danger: true
+  });
+  if (!confirmed) return;
   mutateHousehold('Clear points transaction failed', (doc) => ({
     members: (doc.members || []).map(m => ({ ...m, points: 0 })),
     logs: appendLog(doc.logs, {
@@ -815,8 +896,8 @@ function addTask() {
   const min = Number(document.getElementById('t-min').value) || 2;
   const desc = document.getElementById('t-desc').value.trim();
 
-  if (!name) return alert("Please enter a task name.");
-  if (selectedUserIds.length === 0) return alert("Please select at least one user.");
+  if (!name) return showToast('adult', 'Please enter a task name.', true);
+  if (selectedUserIds.length === 0) return showToast('adult', 'Please select at least one user.', true);
 
   const createdTasks = selectedUserIds.map((userId, index) => ({
     id: Date.now() + index,
@@ -849,10 +930,16 @@ function addTask() {
   updateFields({ tasks: FieldValue.arrayUnion(...createdTasks) }, 'Task added', name + ' (' + (taskType === 'daily' ? 'Daily' : 'As Needed') + ')');
 }
 
-function deleteTask(id) {
+async function deleteTask(id) {
   requireAuthUser();
-  if (!confirm("Delete this task?")) return;
   const targetTask = state.tasks.find(t => t.id === id);
+  const confirmed = await requestConfirm({
+    title: 'Delete Task',
+    message: `Delete "${targetTask?.name || 'this task'}"?`,
+    confirmLabel: 'Delete',
+    danger: true
+  });
+  if (!confirmed) return;
   state.tasks = state.tasks.filter(t => t.id !== id);
   const nextTimers = { ...getTaskTimersMap(state) };
   const hadTimer = Object.prototype.hasOwnProperty.call(nextTimers, String(id));
@@ -919,9 +1006,15 @@ function submitTaskEdit() {
   }));
 }
 
-function resetAllTaskChecks() {
+async function resetAllTaskChecks() {
   requireAuthUser();
-  if (!confirm("Reset today's completion checkmarks for all tasks?")) return;
+  const confirmed = await requestConfirm({
+    title: 'Reset Daily Sweep',
+    message: "Reset today's completion checkmarks for all tasks?",
+    confirmLabel: 'Reset Checks',
+    danger: true
+  });
+  if (!confirmed) return;
   mutateHousehold('Reset checks transaction failed', (doc) => ({
     tasks: (doc.tasks || []).map(t => ({ ...t, lastCompleted: null })),
     logs: appendLog(doc.logs, {
@@ -935,9 +1028,15 @@ function resetAllTaskChecks() {
   }));
 }
 
-function resetAllTaskGoals() {
+async function resetAllTaskGoals() {
   requireAuthUser();
-  if (!confirm("Reset all streak progress counters to 0?")) return;
+  const confirmed = await requestConfirm({
+    title: 'Reset Streak Progress',
+    message: 'Reset all streak progress counters to 0?',
+    confirmLabel: 'Reset Streaks',
+    danger: true
+  });
+  if (!confirmed) return;
   mutateHousehold('Reset goals transaction failed', (doc) => ({
     tasks: (doc.tasks || []).map(t => ({ ...t, streak: 0, goalStreak: 0 })),
     logs: appendLog(doc.logs, {
@@ -973,7 +1072,7 @@ function completeTask(taskId, options = {}) {
     if (isLocal) {
       toastRole = result.toastRole;
       result.unlockedPrizes.forEach((p) => {
-        alert(`${p.memberName} completed "${p.taskName}" ${p.goal} days in a row and unlocked: ${p.prizeLabel}!`);
+        showPrizeBanner(`${p.memberName} completed "${p.taskName}" ${p.goal} days in a row and unlocked: ${p.prizeLabel}!`);
       });
     }
     return result.patch;
@@ -990,7 +1089,7 @@ function handleApproval(appId, approved) {
     if (!result) return null;
     if (isLocal) {
       result.unlockedPrizes.forEach((p) => {
-        alert(`${p.memberName} completed "${p.taskName}" ${p.goal} days in a row and unlocked: ${p.prizeLabel}!`);
+        showPrizeBanner(`${p.memberName} completed "${p.taskName}" ${p.goal} days in a row and unlocked: ${p.prizeLabel}!`);
       });
     }
     return result.patch;
@@ -1003,7 +1102,7 @@ function handleApproval(appId, approved) {
 function saveFamilyName() {
   state.familyName = document.getElementById('family-name-input').value.trim();
   updateFields({ familyName: state.familyName });
-  alert("Hub name saved!");
+  showToast('adult', 'Hub name saved!');
 }
 
 function closeWeatherHourlyPopover(e) {
@@ -1091,7 +1190,12 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && weatherViewMode === 'hourly') {
+  if (e.key !== 'Escape') return;
+  if (confirmModalResolver) {
+    resolveConfirmModal(false);
+    return;
+  }
+  if (weatherViewMode === 'hourly') {
     closeWeatherHourlyPopover();
   }
 });
@@ -1162,7 +1266,7 @@ async function saveWeatherLocation() {
     localStorage.removeItem(WEATHER_CACHE_KEY);
     updateFields({ weatherLocation: null }, 'Weather location cleared');
     renderWeatherPill();
-    return alert("Weather location cleared.");
+    return showToast('adult', 'Weather location cleared.');
   }
 
   try {
@@ -1179,7 +1283,7 @@ async function saveWeatherLocation() {
       hit = await lookup(query.split(',')[0].trim());
     }
     if (!hit) {
-      return alert("Could not find that city or ZIP code. Try a city name (e.g. Portland) or 5-digit US ZIP code.");
+      return showToast('adult', 'Could not find that city or ZIP code. Try a city name or 5-digit US ZIP code.', true);
     }
 
     const label = [hit.name, hit.admin1].filter(Boolean).join(', ');
@@ -1191,10 +1295,10 @@ async function saveWeatherLocation() {
     };
     updateFields({ weatherLocation: state.weatherLocation }, 'Weather location updated', label);
     await refreshWeatherIfNeeded(true);
-    alert(`Weather location saved: ${label}`);
+    showToast('adult', `Weather location saved: ${label}`);
   } catch (err) {
     console.error('Weather geocoding error:', err);
-    alert("Could not look up that location right now. Check your connection and try again.");
+    showToast('adult', 'Could not look up that location right now. Check your connection and try again.', true);
   }
 }
 
@@ -1202,12 +1306,12 @@ function saveCalendarUrl() {
   const rawUrl = document.getElementById('cal-url-input').value.trim();
   const normalized = normalizeCalendarUrl(rawUrl);
   if (rawUrl && !normalized) {
-    return alert("Please enter a valid https:// Google Calendar embed URL.");
+    return showToast('adult', 'Please enter a valid https:// Google Calendar embed URL.', true);
   }
   state.calendarUrl = normalized;
   document.getElementById('cal-url-input').value = state.calendarUrl;
   updateFields({ calendarUrl: state.calendarUrl });
-  alert("Calendar URL saved!");
+  showToast('adult', 'Calendar URL saved!');
 }
 
 function toggleCalendarVisibility() {
@@ -1218,7 +1322,7 @@ function toggleCalendarVisibility() {
 function updateAdminCredentials() {
   const newUser = document.getElementById('change-admin-user-input').value.trim();
   const newPass = document.getElementById('change-pass-input').value.trim();
-  if (!newUser && !newPass) return alert("Enter a new username or password.");
+  if (!newUser && !newPass) return showToast('adult', 'Enter a new username or password.', true);
   const patch = {};
   if (newUser) {
     state.adminUsername = newUser;
@@ -1230,7 +1334,7 @@ function updateAdminCredentials() {
   }
   document.getElementById('change-pass-input').value = '';
   updateFields(patch);
-  alert("Admin login credentials updated!");
+  showToast('adult', 'Admin login credentials updated!');
 }
 
 function saveAdminAutoLock() {
@@ -1265,7 +1369,7 @@ function importData(event) {
       const imported = JSON.parse(e.target.result);
       const validation = validateBackupPayload(imported);
       if (!validation.valid) {
-        alert(`Invalid backup file: ${validation.error}`);
+        showToast('adult', `Invalid backup file: ${validation.error}`, true);
         return;
       }
       const sanitizedImport = sanitizeBackupState(imported);
@@ -1275,9 +1379,9 @@ function importData(event) {
         calendarUrl: normalizeCalendarUrl(sanitizedImport.calendarUrl ?? state.calendarUrl)
       });
       saveFullDocument('Household data restored', 'Imported a backup file.');
-      alert("Hub data restored successfully!");
+      showToast('adult', 'Hub data restored successfully!');
     } catch (err) {
-      alert("Invalid backup file.");
+      showToast('adult', 'Invalid backup file.', true);
     } finally {
       input.value = '';
     }
@@ -1285,22 +1389,27 @@ function importData(event) {
   reader.readAsText(file);
 }
 
-function nuclearReset() {
+async function nuclearReset() {
   requireAuthUser();
-  if (confirm("This will wipe all members, task lists, and points. Continue?")) {
-    stopHouseholdListener();
-    familyDocRef.delete()
-      .then(() => {
-        localStorage.clear();
-        sessionStorage.clear();
-        location.reload();
-      })
-      .catch((err) => {
-        console.error('Nuclear reset failed:', err);
-        showToast('adult', 'Reset failed — check your connection or permissions.', true);
-        startHouseholdListener();
-      });
-  }
+  const confirmed = await requestConfirm({
+    title: 'Nuclear System Reset',
+    message: 'This will wipe all members, task lists, and points. Continue?',
+    confirmLabel: 'Wipe Everything',
+    danger: true
+  });
+  if (!confirmed) return;
+  stopHouseholdListener();
+  familyDocRef.delete()
+    .then(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+      location.reload();
+    })
+    .catch((err) => {
+      console.error('Nuclear reset failed:', err);
+      showToast('adult', 'Reset failed — check your connection or permissions.', true);
+      startHouseholdListener();
+    });
 }
 
 /* -------------------------------------------------------------------------

@@ -756,6 +756,37 @@ tr.group-header td {
   border-color: #ef4444;
 }
 
+/* STREAK PRIZE CELEBRATION BANNER */
+.prize-banner {
+  position: fixed;
+  top: calc(var(--header-height) + env(safe-area-inset-top, 0px) + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 32px));
+  background: var(--surface-card);
+  color: var(--text);
+  border: 2px solid var(--warning);
+  border-left: 6px solid var(--warning);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.28);
+  z-index: 4100;
+}
+.prize-banner-icon { font-size: 1.4rem; flex-shrink: 0; }
+.prize-banner-text { flex: 1; font-size: 0.96rem; font-weight: 700; line-height: 1.4; }
+.prize-banner-close {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 1rem;
+  padding: 4px 8px;
+  flex-shrink: 0;
+}
+.prize-banner-close:hover { color: var(--text); }
+
 /* MOBILE & TABLET RESPONSIVE ADJUSTMENTS */
 @media (max-width: 768px) {
   :root { --header-height: 60px; }

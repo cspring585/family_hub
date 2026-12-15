@@ -431,6 +431,25 @@
     </div>
   </div>
 
+  <!-- IN-APP CONFIRMATION MODAL -->
+  <div id="confirm-modal" class="modal-overlay">
+    <div class="modal-box">
+      <h3 id="confirm-modal-title">Confirm Action</h3>
+      <p id="confirm-modal-message" style="color:var(--text-muted); line-height:1.5; margin-bottom:4px;"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn-outline-primary" onclick="resolveConfirmModal(false)">Cancel</button>
+        <button type="button" id="confirm-modal-accept-btn" class="btn-outline-danger" onclick="resolveConfirmModal(true)">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STREAK PRIZE CELEBRATION BANNER -->
+  <div id="prize-banner" class="prize-banner hidden" role="status" aria-live="polite">
+    <span class="prize-banner-icon">🎉</span>
+    <span id="prize-banner-text" class="prize-banner-text"></span>
+    <button type="button" class="prize-banner-close" onclick="dismissPrizeBanner()" aria-label="Dismiss celebration" title="Dismiss">✕</button>
+  </div>
+
   <div id="toast">BOOM! 🔥</div>
 
   <!-- Firebase Compat SDKs -->
