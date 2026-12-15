@@ -1,7 +1,7 @@
 const CACHE_PREFIX = 'family-hub-';
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
-const APP_SHELL = ['/', '/index.html', '/manifest.json'];
+const APP_SHELL = ['/', '/index.html', '/styles.css', '/logic.js', '/app.js', '/manifest.json'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
