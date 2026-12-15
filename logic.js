@@ -607,6 +607,55 @@ function validateBackupPayload(payload) {
   return { valid: true };
 }
 
+function diffNotificationEvents(baseline, nextState) {
+  const approvals = Array.isArray(nextState?.approvals) ? nextState.approvals : [];
+  const awards = Array.isArray(nextState?.streakAwards) ? nextState.streakAwards : [];
+  const nextBaseline = {
+    approvalIds: approvals.map(a => String(a.id)),
+    awardIds: awards.map(a => String(a.id))
+  };
+
+  if (!baseline || !Array.isArray(baseline.approvalIds) || !Array.isArray(baseline.awardIds)) {
+    return { nextBaseline, notifications: [] };
+  }
+
+  const prevApprovals = new Set(baseline.approvalIds.map(String));
+  const prevAwards = new Set(baseline.awardIds.map(String));
+  const notifications = [];
+
+  for (const a of approvals) {
+    if (prevApprovals.has(String(a.id))) continue;
+    const memberName = a.memberName || 'Family Hub';
+    const taskName = a.taskName || 'Task';
+    const points = Number(a.points) || 0;
+    const body = a.durationLabel
+      ? `${memberName} completed "${taskName}" (⏱ ${a.durationLabel}) for +${points}.`
+      : `${memberName} completed "${taskName}" for +${points}.`;
+    notifications.push({
+      tag: `approval-${a.id}`,
+      title: `🔔 Approval Waiting — ${memberName}`,
+      body,
+      target: 'admin-approvals'
+    });
+  }
+
+  for (const s of awards) {
+    if (prevAwards.has(String(s.id)) || s.claimed) continue;
+    const memberName = s.memberName || 'Member';
+    const taskName = s.taskName || 'Task';
+    const streakCount = Number(s.streakCount) || 0;
+    const prize = s.prize || 'Streak Prize';
+    notifications.push({
+      tag: `prize-${s.id}`,
+      title: '🎉 Streak Prize Unlocked!',
+      body: `${memberName} completed "${taskName}" (${streakCount}d streak) and unlocked: ${prize}!`,
+      target: 'admin-members'
+    });
+  }
+
+  return { nextBaseline, notifications };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     currencyMap,
@@ -635,6 +684,7 @@ if (typeof module !== 'undefined' && module.exports) {
     summarizeDailyWeather,
     sanitizeBackupState,
     normalizeAutoLockMinutes,
-    validateBackupPayload
+    validateBackupPayload,
+    diffNotificationEvents
   };
 }

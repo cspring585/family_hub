@@ -72,12 +72,16 @@ Signed-in family administrators can use the Hub Settings panel to export a JSON 
 - [x] Google Calendar integration
 - [x] Installable PWA shell
 - [ ] Hardened remote access and server-side authorization
-- [ ] Native mobile notifications
+- [x] Opt-in parent Web Notifications (when open or backgrounded)
 
 ## Project structure
 
-- `index.html` — application markup, styles, and client-side logic
-- `sw.js` — service-worker cache and update handling
+- `index.html` — application HTML shell
+- `styles.css` — layout, themes, and responsive styling
+- `logic.js` — pure household, streak, timer, weather, backup, and notification logic
+- `app.js` — client state, Firebase sync, notification controller, and DOM renderers
+- `sw.js` — service-worker cache, offline shell, and notification click handling
+- `tests/logic.test.js` — zero-dependency unit tests (`node --test`)
 - `manifest.json` — PWA installation metadata
 - `firebase.json` — Firebase Hosting configuration
 - `.firebaserc` — local Firebase project mapping

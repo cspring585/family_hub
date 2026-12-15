@@ -40,8 +40,10 @@ Activity & Streak Awards: Open 📜 Activity to review household activity logs a
 4. Household Settings & Backups
 Hub Name, Weather & Google Calendar: In 🛠️ Household Settings, customize your family hub name, set a Weather Location (city or ZIP code) to show the tap-to-toggle Temperature / Rain / Hourly Forecast module in the top header, and paste a Google Calendar embed URL to display your shared schedule on the Dashboard.
 
-Sign-In Credentials: Expand the Sign-In Credentials section in Household Settings to update the admin username and password.
+Parent Notifications: Under 🛠️ Household Settings, enable Parent Notifications on any parent tablet or phone (per device) to receive browser/PWA alerts when tasks are awaiting approval or streak prizes unlock while Family Hub is open or backgrounded.
 
-Backup & Restore: Expand the Backup & Restore section in Household Settings to download a JSON backup file (📤 Export Backup) or restore from a saved backup (📥 Import Backup).
+Sign-In Credentials: Expand Access and sign-in in Household Settings to update the admin username, password, or inactivity auto-lock timer.
+
+Backup & Restore: Expand Backups and advanced actions in Household Settings to download a JSON backup file (📤 Backup Hub) or restore from a saved backup (📥 Restore Hub).
 
 Enjoy your Family Hub! 🏠✨
