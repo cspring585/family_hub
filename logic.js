@@ -553,6 +553,12 @@ function sanitizeBackupState(rawState) {
   return sanitized;
 }
 
+function normalizeAutoLockMinutes(value, fallback = 5) {
+  if (value === 0 || value === '0') return 0;
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : fallback;
+}
+
 function validateBackupPayload(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     return { valid: false, error: 'Backup must be a JSON object.' };
@@ -595,6 +601,9 @@ function validateBackupPayload(payload) {
   if (payload.calendarUrl !== undefined && typeof payload.calendarUrl !== 'string') {
     return { valid: false, error: 'Backup field "calendarUrl" must be a string.' };
   }
+  if (payload.adminAutoLockMinutes !== undefined && (typeof payload.adminAutoLockMinutes !== 'number' || Number.isNaN(payload.adminAutoLockMinutes) || payload.adminAutoLockMinutes < 0)) {
+    return { valid: false, error: 'Backup field "adminAutoLockMinutes" must be a non-negative number.' };
+  }
   return { valid: true };
 }
 
@@ -625,6 +634,7 @@ if (typeof module !== 'undefined' && module.exports) {
     formatWeatherHour,
     summarizeDailyWeather,
     sanitizeBackupState,
+    normalizeAutoLockMinutes,
     validateBackupPayload
   };
 }

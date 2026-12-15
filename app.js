@@ -84,6 +84,7 @@ let state = {
   showCalendar: true,
   adminUsername: "admin",
   adminPasscode: "1234",
+  adminAutoLockMinutes: 5,
   calVisible: true
 };
 
@@ -117,6 +118,8 @@ let lastRenderedDate = new Date().toDateString();
 let toastTimer = null;
 let taskListIdleTimer = null;
 const TASK_LIST_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
+let adminIdleTimer = null;
+let lastAdminActivityResetAt = 0;
 
 document.getElementById('member-tabs-container').addEventListener('click', (e) => {
   const btn = e.target.closest('.member-tab-btn');
@@ -143,6 +146,24 @@ function scheduleTaskListIdleHide() {
   }, TASK_LIST_IDLE_TIMEOUT_MS);
 }
 
+function clearAdminIdleTimer() {
+  if (adminIdleTimer) clearTimeout(adminIdleTimer);
+  adminIdleTimer = null;
+}
+
+function scheduleAdminIdleLock() {
+  clearAdminIdleTimer();
+  if (!isUnlocked) return;
+  const mins = normalizeAutoLockMinutes(state.adminAutoLockMinutes);
+  if (mins <= 0) return;
+  lastAdminActivityResetAt = Date.now();
+  adminIdleTimer = setTimeout(() => {
+    if (!isUnlocked) return;
+    lockAdmin();
+    showToast('adult', '🔒 Admin locked due to inactivity.');
+  }, mins * 60 * 1000);
+}
+
 function closeSelectedMemberTaskList() {
   selectedMemberId = null;
   clearTaskListIdleTimer();
@@ -152,6 +173,9 @@ function closeSelectedMemberTaskList() {
 ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'scroll'].forEach(eventName => {
   document.addEventListener(eventName, () => {
     if (selectedMemberId !== null) scheduleTaskListIdleHide();
+    if (isUnlocked && (Date.now() - lastAdminActivityResetAt > 1000)) {
+      scheduleAdminIdleLock();
+    }
   }, { passive: true });
 });
 
@@ -234,6 +258,7 @@ function startHouseholdListener() {
 
     if (doc.exists) {
       const rawData = doc.data();
+      const prevAutoLockMins = normalizeAutoLockMinutes(state.adminAutoLockMinutes);
       const hadLegacyKeys = Boolean(
         rawData.chores ||
         typeof rawData.choresVisible === 'boolean' ||
@@ -242,6 +267,9 @@ function startHouseholdListener() {
       );
       state = migrateLegacyFields({ ...state, ...rawData });
       persistLocalState();
+      if (isUnlocked && normalizeAutoLockMinutes(state.adminAutoLockMinutes) !== prevAutoLockMins) {
+        scheduleAdminIdleLock();
+      }
       const loginLogged = recordLoginIfNeeded();
       if (hadLegacyKeys || loginLogged) {
         saveFullDocument();
@@ -424,6 +452,7 @@ function submitAdminLogin() {
     const targetSection = redirectAfterLogin;
     isUnlocked = true;
     closeModals();
+    scheduleAdminIdleLock();
     const btn = document.getElementById('admin-header-btn');
     btn.innerText = "🔓 Admin";
     btn.classList.add('unlocked');
@@ -442,6 +471,7 @@ function submitAdminLogin() {
 }
 
 function lockAdmin() {
+  clearAdminIdleTimer();
   isUnlocked = false;
   const btn = document.getElementById('admin-header-btn');
   btn.innerText = "🔒 Admin";
@@ -1203,6 +1233,16 @@ function updateAdminCredentials() {
   alert("Admin login credentials updated!");
 }
 
+function saveAdminAutoLock() {
+  requireAuthUser();
+  const select = document.getElementById('admin-autolock-select');
+  const mins = normalizeAutoLockMinutes(select ? select.value : 5);
+  state.adminAutoLockMinutes = mins;
+  scheduleAdminIdleLock();
+  updateFields({ adminAutoLockMinutes: mins }, 'Admin auto-lock updated', mins > 0 ? `${mins} min` : 'Off');
+  showToast('adult', mins > 0 ? `Admin auto-lock set to ${mins} min` : 'Admin auto-lock turned off');
+}
+
 function exportData() {
   const safeSnapshot = sanitizeBackupState(migrateLegacyFields(state));
   const blob = new Blob([JSON.stringify(safeSnapshot, null, 2)], { type: 'application/json' });
@@ -1434,6 +1474,11 @@ function renderHeaderAndSettings() {
   const adminUserInput = document.getElementById('change-admin-user-input');
   if (adminUserInput && document.activeElement !== adminUserInput) {
     adminUserInput.value = state.adminUsername || 'admin';
+  }
+
+  const autoLockSelect = document.getElementById('admin-autolock-select');
+  if (autoLockSelect && document.activeElement !== autoLockSelect) {
+    autoLockSelect.value = String(normalizeAutoLockMinutes(state.adminAutoLockMinutes));
   }
 
   const memberOptionsHtml = `<option value="">Select member...</option>` + state.members.map(m =>
