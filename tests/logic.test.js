@@ -20,7 +20,8 @@ const {
   summarizeDailyWeather,
   sanitizeBackupState,
   normalizeAutoLockMinutes,
-  validateBackupPayload
+  validateBackupPayload,
+  diffNotificationEvents
 } = require('../logic.js');
 
 test('escapeHtml escapes HTML special characters safely', () => {
@@ -367,4 +368,42 @@ test('kid timed completion -> approval grants points/prize, and rejection resets
   // Step 2C: Rejection when prevLastCompleted was yesterday restores yesterday
   const rejectedRestoreResult = buildApprovalDecisionPatch(afterSubmit, { appId: 9001, approved: false, nowMs });
   assert.equal(rejectedRestoreResult.patch.tasks[0].lastCompleted, yesterday);
+});
+
+test('diffNotificationEvents seeds silently first, then emits only new approvals and unclaimed prizes', () => {
+  const initialState = {
+    approvals: [{ id: 10, memberName: 'Leo', taskName: 'Read', points: 5 }],
+    streakAwards: [{ id: 20, memberName: 'Leo', taskName: 'Read', streakCount: 5, prize: 'Ice Cream', claimed: false }]
+  };
+
+  // Initial load seeds baseline without spamming notifications
+  const seeded = diffNotificationEvents(null, initialState);
+  assert.equal(seeded.notifications.length, 0);
+  assert.deepEqual(seeded.nextBaseline, { approvalIds: ['10'], awardIds: ['20'] });
+
+  // No changes -> no notifications
+  const unchanged = diffNotificationEvents(seeded.nextBaseline, initialState);
+  assert.equal(unchanged.notifications.length, 0);
+
+  // New approval with timer duration + new unclaimed prize + new claimed prize (ignored)
+  const updatedState = {
+    approvals: [
+      ...initialState.approvals,
+      { id: 11, memberName: 'Maya', taskName: 'Piano', points: 10, durationLabel: '15m' }
+    ],
+    streakAwards: [
+      { id: 21, memberName: 'Maya', taskName: 'Piano', streakCount: 7, prize: 'Movie Night', claimed: false },
+      { id: 22, memberName: 'Maya', taskName: 'Bed', streakCount: 3, prize: 'Sticker', claimed: true },
+      ...initialState.streakAwards
+    ]
+  };
+
+  const diff = diffNotificationEvents(unchanged.nextBaseline, updatedState);
+  assert.equal(diff.notifications.length, 2);
+  assert.equal(diff.notifications[0].tag, 'approval-11');
+  assert.equal(diff.notifications[0].target, 'admin-approvals');
+  assert.match(diff.notifications[0].body, /⏱ 15m/);
+  assert.equal(diff.notifications[1].tag, 'prize-21');
+  assert.equal(diff.notifications[1].target, 'admin-members');
+  assert.match(diff.notifications[1].body, /Movie Night/);
 });

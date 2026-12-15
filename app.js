@@ -127,6 +127,8 @@ let taskListIdleTimer = null;
 const TASK_LIST_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
 let adminIdleTimer = null;
 let lastAdminActivityResetAt = 0;
+const NOTIFICATION_PREF_KEY = 'familyHubParentNotifications';
+let notificationBaseline = null;
 
 document.getElementById('member-tabs-container').addEventListener('click', (e) => {
   const btn = e.target.closest('.member-tab-btn');
@@ -246,6 +248,7 @@ function stopHouseholdListener() {
     unsubscribeHousehold();
     unsubscribeHousehold = null;
   }
+  notificationBaseline = null;
 }
 
 function startHouseholdListener() {
@@ -275,6 +278,11 @@ function startHouseholdListener() {
       );
       state = migrateLegacyFields({ ...state, ...rawData });
       persistLocalState();
+      const notifDiff = diffNotificationEvents(notificationBaseline, state);
+      notificationBaseline = notifDiff.nextBaseline;
+      if (isParentNotificationsEnabled() && notifDiff.notifications.length > 0) {
+        notifDiff.notifications.forEach((n) => dispatchParentNotification(n));
+      }
       if (isUnlocked && normalizeAutoLockMinutes(state.adminAutoLockMinutes) !== prevAutoLockMins) {
         scheduleAdminIdleLock();
       }
@@ -355,6 +363,9 @@ function mutateHousehold(context, buildPatch) {
   if (!localPatch) return;
 
   Object.assign(state, localPatch);
+  if (notificationBaseline !== null) {
+    notificationBaseline = diffNotificationEvents(notificationBaseline, state).nextBaseline;
+  }
   commitLocalState();
 
   const queueOfflineUpdate = () => {
@@ -530,6 +541,8 @@ function submitAdminLogin() {
 
     if (targetSection === 'admin-approvals') {
       showSection('admin-approvals', document.getElementById('nav-approvals'));
+    } else if (targetSection === 'admin-members') {
+      showSection('admin-members', document.getElementById('nav-members'));
     } else {
       showSection('admin-home', document.getElementById('nav-admin-home'));
     }
@@ -1374,6 +1387,111 @@ function saveAdminAutoLock() {
   showToast('adult', mins > 0 ? `Admin auto-lock set to ${mins} min` : 'Admin auto-lock turned off');
 }
 
+function isParentNotificationsSupported() {
+  return typeof window !== 'undefined' && 'Notification' in window;
+}
+
+function isParentNotificationsEnabled() {
+  return (
+    isParentNotificationsSupported() &&
+    Notification.permission === 'granted' &&
+    localStorage.getItem(NOTIFICATION_PREF_KEY) === 'true'
+  );
+}
+
+async function dispatchParentNotification({ title, body, tag, target = 'admin-approvals' }) {
+  if (!isParentNotificationsEnabled()) return;
+  const opts = {
+    body: body || '',
+    tag: tag || undefined,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    data: { target }
+  };
+  try {
+    if ('serviceWorker' in navigator && typeof navigator.serviceWorker.getRegistration === 'function') {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, opts);
+        return;
+      }
+    }
+  } catch (err) {
+    console.warn('Service worker notification fallback:', err);
+  }
+  try {
+    new Notification(title, opts);
+  } catch (err) {
+    console.warn('Browser notification failed:', err);
+  }
+}
+
+async function toggleParentNotifications() {
+  if (!isParentNotificationsSupported()) {
+    return showToast('adult', 'Notifications are not supported here (on iOS, install to Home Screen first).', true);
+  }
+  if (isParentNotificationsEnabled()) {
+    localStorage.setItem(NOTIFICATION_PREF_KEY, 'false');
+    renderNotificationSettings();
+    return showToast('adult', 'Notifications turned off on this device.');
+  }
+  let permission = Notification.permission;
+  if (permission !== 'granted') {
+    permission = await Notification.requestPermission();
+  }
+  if (permission !== 'granted') {
+    localStorage.setItem(NOTIFICATION_PREF_KEY, 'false');
+    renderNotificationSettings();
+    return showToast('adult', 'Notification permission was not granted.', true);
+  }
+  localStorage.setItem(NOTIFICATION_PREF_KEY, 'true');
+  renderNotificationSettings();
+  showToast('adult', 'Parent notifications enabled on this device!');
+}
+
+function sendTestParentNotification() {
+  if (!isParentNotificationsEnabled()) {
+    return showToast('adult', 'Enable Parent Notifications on this device first.', true);
+  }
+  dispatchParentNotification({
+    title: '🔔 Family Hub Notifications Active',
+    body: 'You will be notified here when tasks await approval or streak prizes unlock.',
+    tag: `family-hub-test-${Date.now()}`,
+    target: 'admin-approvals'
+  });
+  showToast('adult', 'Test notification sent!');
+}
+
+function renderNotificationSettings() {
+  const statusEl = document.getElementById('notification-status-text');
+  const toggleBtn = document.getElementById('notification-toggle-btn');
+  const testBtn = document.getElementById('notification-test-btn');
+  if (!statusEl || !toggleBtn || !testBtn) return;
+
+  if (!isParentNotificationsSupported()) {
+    statusEl.textContent = 'Not supported in this browser (on iOS, install Family Hub to your Home Screen first).';
+    toggleBtn.textContent = '🔔 Notifications Unavailable';
+    toggleBtn.disabled = true;
+    testBtn.classList.add('hidden');
+    return;
+  }
+
+  toggleBtn.disabled = false;
+  if (Notification.permission === 'denied') {
+    statusEl.textContent = 'Blocked in browser settings — allow notifications for this site to enable alerts.';
+    toggleBtn.textContent = '🔔 Enable Notifications';
+    testBtn.classList.add('hidden');
+  } else if (isParentNotificationsEnabled()) {
+    statusEl.textContent = 'Active on this device — alerts when kids submit tasks or unlock streak prizes.';
+    toggleBtn.textContent = '🔕 Disable Notifications';
+    testBtn.classList.remove('hidden');
+  } else {
+    statusEl.textContent = 'Off on this device. Enable to alert parents while Family Hub is open or backgrounded.';
+    toggleBtn.textContent = '🔔 Enable Notifications';
+    testBtn.classList.add('hidden');
+  }
+}
+
 function exportData() {
   const safeSnapshot = sanitizeBackupState(migrateLegacyFields(state));
   const blob = new Blob([JSON.stringify(safeSnapshot, null, 2)], { type: 'application/json' });
@@ -1405,6 +1523,7 @@ function importData(event) {
         ...sanitizedImport,
         calendarUrl: normalizeCalendarUrl(sanitizedImport.calendarUrl ?? state.calendarUrl)
       });
+      notificationBaseline = diffNotificationEvents(null, state).nextBaseline;
       saveFullDocument('Household data restored', 'Imported a backup file.');
       showToast('adult', 'Hub data restored successfully!');
     } catch (err) {
@@ -1655,6 +1774,7 @@ function renderHeaderAndSettings() {
     editAssigneeSelect.innerHTML = state.members.map(m => `<option value="${Number(m.id) || 0}">${escapeHtml(m.name)}</option>`).join('');
   }
 
+  renderNotificationSettings();
   return true;
 }
 
@@ -2002,6 +2122,23 @@ auth.onAuthStateChanged((user) => {
   checkSiteGate();
   renderAll();
 });
+
+if ('serviceWorker' in navigator && typeof navigator.serviceWorker.addEventListener === 'function') {
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (!event.data || event.data.type !== 'NOTIFICATION_CLICK') return;
+    const target = event.data.target || 'admin-approvals';
+    if (target === 'admin-approvals') {
+      handleApprovalFlagClick();
+    } else if (isUnlocked) {
+      document.getElementById('sidebar').classList.add('visible');
+      syncSidebarLayout(true);
+      const navId = target === 'admin-members' ? 'nav-members' : 'nav-admin-home';
+      showSection(target, document.getElementById(navId));
+    } else {
+      openAdminLoginModal(target);
+    }
+  });
+}
 
 syncNetworkStatus();
 checkSiteGate();

@@ -331,6 +331,16 @@
             </label>
           </div>
         </div>
+        <div class="admin-form-box">
+          <div class="form-group" style="grid-column: 1 / -1;">
+            <label>Parent Notifications (This Device Only)</label>
+            <span id="notification-status-text" style="font-size:0.86rem; color:var(--text-muted); line-height:1.4;"></span>
+          </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; grid-column: 1 / -1;">
+            <button type="button" id="notification-toggle-btn" class="btn-outline-primary" onclick="toggleParentNotifications()">🔔 Enable Notifications</button>
+            <button type="button" id="notification-test-btn" class="btn-outline-primary hidden" onclick="sendTestParentNotification()">Send Test</button>
+          </div>
+        </div>
         <details class="admin-maintenance">
           <summary>Access and sign-in</summary>
           <div class="admin-maintenance-content">

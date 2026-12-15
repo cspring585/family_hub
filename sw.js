@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'family-hub-';
-const CACHE_VERSION = 'v6';
+const CACHE_VERSION = 'v7';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 const APP_SHELL = ['/', '/index.html', '/styles.css', '/logic.js', '/app.js', '/manifest.json'];
 
@@ -62,6 +62,24 @@ self.addEventListener('fetch', (event) => {
         statusText: 'Service Unavailable',
         headers: { 'Content-Type': 'text/plain; charset=utf-8' }
       });
+    }
+  })());
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = event.notification.data?.target || 'admin-approvals';
+  event.waitUntil((async () => {
+    const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windowClients) {
+      if ('focus' in client) {
+        await client.focus();
+        client.postMessage({ type: 'NOTIFICATION_CLICK', target });
+        return;
+      }
+    }
+    if (self.clients.openWindow) {
+      await self.clients.openWindow('/');
     }
   })());
 });
