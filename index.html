@@ -338,6 +338,19 @@
               <div class="form-group"><label>Admin Password</label><input type="password" id="change-pass-input" placeholder="New Admin Password"></div>
               <button type="button" class="btn-outline-primary" onclick="updateAdminCredentials()">Update Admin Login</button>
             </div>
+            <div class="admin-form-box" style="margin-top:12px;">
+              <div class="form-group" style="grid-column: 1 / -1;">
+                <label for="admin-autolock-select">Auto-Lock Admin After Inactivity</label>
+                <select id="admin-autolock-select" onchange="saveAdminAutoLock()">
+                  <option value="2">2 minutes</option>
+                  <option value="5">5 minutes (Default)</option>
+                  <option value="10">10 minutes</option>
+                  <option value="15">15 minutes</option>
+                  <option value="30">30 minutes</option>
+                  <option value="0">Never (Off)</option>
+                </select>
+              </div>
+            </div>
           </div>
         </details>
         <details class="admin-maintenance">

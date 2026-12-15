@@ -19,6 +19,7 @@ const {
   formatWeatherHour,
   summarizeDailyWeather,
   sanitizeBackupState,
+  normalizeAutoLockMinutes,
   validateBackupPayload
 } = require('../logic.js');
 
@@ -199,6 +200,8 @@ test('backup sanitization and validation reject malformed payloads and strip adm
   assert.equal(validateBackupPayload({ members: [{ id: 1, name: '' }], tasks: [] }).valid, false);
   assert.equal(validateBackupPayload({ members: [{ id: 1, name: 'Sam' }], tasks: [{ id: 2 }] }).valid, false);
   assert.equal(validateBackupPayload({ members: [{ id: 1, name: 'Sam' }], tasks: [], logs: 'bad' }).valid, false);
+  assert.equal(validateBackupPayload({ members: [{ id: 1, name: 'Sam' }], tasks: [], adminAutoLockMinutes: -1 }).valid, false);
+  assert.equal(validateBackupPayload({ members: [{ id: 1, name: 'Sam' }], tasks: [], adminAutoLockMinutes: '5' }).valid, false);
   assert.equal(
     validateBackupPayload({
       members: [{ id: 1, name: 'Sam', role: 'kid', points: 10 }],
@@ -206,10 +209,19 @@ test('backup sanitization and validation reject malformed payloads and strip adm
       taskTimers: {},
       weatherLocation: null,
       familyName: 'Spring',
-      calendarUrl: ''
+      calendarUrl: '',
+      adminAutoLockMinutes: 10
     }).valid,
     true
   );
+
+  assert.equal(normalizeAutoLockMinutes(undefined), 5);
+  assert.equal(normalizeAutoLockMinutes('invalid', 5), 5);
+  assert.equal(normalizeAutoLockMinutes(-3, 5), 5);
+  assert.equal(normalizeAutoLockMinutes(0), 0);
+  assert.equal(normalizeAutoLockMinutes('0'), 0);
+  assert.equal(normalizeAutoLockMinutes('15'), 15);
+  assert.equal(normalizeAutoLockMinutes(7.6), 8);
 });
 
 test('weather helpers summarize current temp, rain peak, and 12-hour forecast', () => {
