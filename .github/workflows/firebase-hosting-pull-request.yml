@@ -19,6 +19,9 @@ jobs:
           node --check app.js
           node --check sw.js
           node --test tests/logic.test.js
+      - name: Run Firestore security rules emulator tests
+        run: |
+          npx -y firebase-tools@latest emulators:exec --only firestore --project family-calendar-34850 --non-interactive "node --test tests/firestore.rules.test.js"
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}

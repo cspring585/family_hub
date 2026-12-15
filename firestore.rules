@@ -1,0 +1,102 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: households
+// Document ID: spring_family (singleton household document)
+// Fields (all optional on partial updates; no rigid hasOnly whitelist so legacy
+// pre-migration keys and future additive fields do not break client writes):
+//   - familyName: string (optional, <= 200 chars) - Display name of the Family Hub
+//   - calendarUrl: string (optional, <= 2000 chars) - Embedded Google Calendar URL
+//   - adminUsername: string (optional, <= 200 chars) - Admin panel UI unlock username
+//   - adminPasscode: string (optional, <= 200 chars) - Admin panel UI unlock passcode
+//   - showCalendar: bool (optional) - Whether the calendar card is enabled
+//   - calVisible: bool (optional) - Whether the calendar accordion is expanded
+//   - adminAutoLockMinutes: number (optional, 0..1440) - Idle timeout for admin lock
+//   - members: list (optional, <= 100 items) - Household member objects
+//   - tasks: list (optional, <= 500 items) - Configured household tasks
+//   - approvals: list (optional, <= 500 items) - Pending task completion approvals
+//   - logs: list (optional, <= 250 items) - Activity and audit log entries
+//   - streakAwards: list (optional, <= 250 items) - Earned streak prize records
+//   - taskTimers: map (optional, <= 500 keys) - Active/paused task timers keyed by task ID
+//   - weatherLocation: map or null (optional, <= 15 keys if map) - Saved forecast coordinates/label
+//
+// Legacy / migration note:
+//   Older documents may temporarily contain legacy keys (such as chores,
+//   choresVisible, tasksVisible, sitePassword) prior to client-side migration.
+//   Top-level document keys are bounded at <= 40 to prevent unbounded schema bloat.
+//   Document deletion is permitted for approved household users to support nuclearReset().
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the caller is authenticated with Firebase Auth
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the caller is a verified approved Spring household account
+    function isApprovedHouseholdUser() {
+      return isAuthenticated()
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() in [
+          'springcaleb@gmail.com',
+          'camberly.spring@gmail.com'
+        ];
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    // Validate field types and upper bounds on any present household fields
+    // without a rigid hasOnly key whitelist (preserves legacy migration & additive fields)
+    function isValidHouseholdDoc(data) {
+      return data is map
+        && data.keys().size() <= 40
+        && (!('familyName' in data) || (data.familyName is string && data.familyName.size() <= 200))
+        && (!('calendarUrl' in data) || (data.calendarUrl is string && data.calendarUrl.size() <= 2000))
+        && (!('adminUsername' in data) || (data.adminUsername is string && data.adminUsername.size() <= 200))
+        && (!('adminPasscode' in data) || (data.adminPasscode is string && data.adminPasscode.size() <= 200))
+        && (!('showCalendar' in data) || data.showCalendar is bool)
+        && (!('calVisible' in data) || data.calVisible is bool)
+        && (!('adminAutoLockMinutes' in data) || (data.adminAutoLockMinutes is number && data.adminAutoLockMinutes >= 0 && data.adminAutoLockMinutes <= 1440))
+        && (!('members' in data) || (data.members is list && data.members.size() <= 100))
+        && (!('tasks' in data) || (data.tasks is list && data.tasks.size() <= 500))
+        && (!('approvals' in data) || (data.approvals is list && data.approvals.size() <= 500))
+        && (!('logs' in data) || (data.logs is list && data.logs.size() <= 250))
+        && (!('streakAwards' in data) || (data.streakAwards is list && data.streakAwards.size() <= 250))
+        && (!('taskTimers' in data) || (data.taskTimers is map && data.taskTimers.keys().size() <= 500))
+        && (!('weatherLocation' in data) || data.weatherLocation == null || (data.weatherLocation is map && data.weatherLocation.keys().size() <= 15));
+    }
+
+    // ===============================================================
+    // Default Deny & Collection Rules
+    // ===============================================================
+
+    // Deny all reads and writes everywhere by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Restrict access strictly to the Spring family singleton document
+    match /households/spring_family {
+      allow read, delete: if isApprovedHouseholdUser();
+      allow create, update: if isApprovedHouseholdUser()
+        && isValidHouseholdDoc(request.resource.data);
+    }
+  }
+}
