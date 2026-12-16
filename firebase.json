@@ -9,7 +9,8 @@
       "firestore.rules",
       "**/.*",
       "**/node_modules/**",
-      "tests/**"
+      "tests/**",
+      "GLOSSARY.md"
     ],
     "rewrites": [
       {

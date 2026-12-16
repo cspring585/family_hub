@@ -95,4 +95,6 @@ Signed-in family administrators can use the Hub Settings panel to export a JSON 
 - `manifest.json` — PWA installation metadata
 - `firebase.json` — Firebase Hosting & Firestore rules configuration
 - `.firebaserc` — local Firebase project mapping
+- `README.md` — project overview and local setup
+- `GLOSSARY.md` — shared vocabulary for UI, data, and code
 - `icon.svg`, `icon-192.png`, `icon-512.png` — app icons
